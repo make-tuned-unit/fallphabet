@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const { SIZE, ROW_MS, DAY_MS, points, dayKey, dayNumber, dailyStream, wordScore,
+  const { SIZE, ROW_MS, DAY_MS, points, dayKey, dayNumber, dailyStream, landingRow, wordScore,
     fallingTile, placement, letterAt, timeBonus, totals, settleRow, verticals, isVertical, adjacent, streak, resultPattern, encodePattern, decodePattern, shareText, shuffle } = Fallphabet;
   const dictionary = new Set(WORD_LIST.split(/\s+/));
   const $ = id => document.getElementById(id);
@@ -32,7 +32,7 @@
   const challengeMode = params.get('mode') === 'arcade' ? 'arcade' : 'daily';
   const historyKey = 'fallphabet-five-history';
   const storageKey = 'fallphabet-columns-v1-' + date;
-  const daily = read(storageKey, null) || freshGame('daily');
+  const daily = readDaily() || { ...freshGame('daily'), stacked: true };
   let arcade = freshGame('arcade');
   let game, stream, animation, lastTick, messageTimer, drag, transition, audio;
   let soundOn = read('fallphabet-sound', true);
@@ -41,6 +41,16 @@
   function freshGame(mode) {
     return { mode, date, rows: [], bonuses: [], score: 0, selected: [], elapsed: 0,
       started: false, done: false, chain: 0, currentChain: 0, lastWord: -10000 };
+  }
+
+  function readDaily() {
+    const run = read(storageKey, null);
+    // Older saves built downward. Keep finished scores and their boards intact.
+    if (run && !run.stacked && !run.done) {
+      run.rows.reverse();
+      run.stacked = true;
+    }
+    return run;
   }
 
   function chime(notes, duration = .12) {
@@ -159,16 +169,20 @@
 
   function renderGrid() {
     const cells = [];
+    const landing = landingRow(game.rows.length);
+    const board = isDaily() ? Array(landing + 1).fill(null).concat(game.rows) : [];
     const candidate = placement(game.selected);
-    const preview = isDaily() && !game.done && dictionary.has(candidate.word)
-      ? verticals([...game.rows, candidate], dictionary).filter(b => b.start + b.word.length === game.rows.length + 1)
-      : [];
+    let preview = [];
+    if (isDaily() && !game.done && dictionary.has(candidate.word)) {
+      board[landing] = candidate;
+      preview = verticals(board, dictionary).filter(b => b.start === landing);
+    }
     for (let index = 0; index < SIZE * SIZE; index++) {
       const r = Math.floor(index / SIZE), c = index % SIZE;
-      const active = isDaily() && !game.done && r === SIZE - 1;
-      const settled = isDaily() && r < game.rows.length;
+      const active = isDaily() && r === landing;
+      const settled = isDaily() && r > landing;
       const letter = isDaily()
-        ? active ? game.selected.find(t => t.column === c)?.letter : letterAt(game.rows[r], c)
+        ? active ? game.selected.find(t => t.column === c)?.letter : letterAt(board[r], c)
         : game.board[index];
       const interactive = !isDaily() && letter && !game.done;
       const cell = document.createElement(interactive ? 'button' : 'div');
@@ -193,7 +207,7 @@
         }
         if (!isDaily() && game.selected.some(t => t.id === index)) cell.classList.add('selected');
         if (isVertical(game.bonuses, r, c)) cell.classList.add('vertical');
-        if ((settled || active) && isVertical(preview, active ? game.rows.length : r, c)) cell.classList.add('crossing');
+        if (isVertical(preview, r, c)) cell.classList.add('crossing');
       }
       cells.push(cell);
     }
@@ -223,7 +237,7 @@
   });
 
   function renderColumns() {
-    const remaining = SIZE - 1 - game.rows.length;
+    const landing = landingRow(game.rows.length);
     columns.forEach((lane, column) => {
       const {button, tile, glyph, value} = lane;
       const held = game.selected.find(t => t.column === column);
@@ -242,15 +256,15 @@
           glyph.textContent = letter;
           value.textContent = points[letter];
           tile.style.setProperty('--fill', color(letter));
-          if (wave || !remaining) animate(tile, [
+          if (wave || !landing) animate(tile, [
             {transform:'translateY(-25%) scale(.88)', opacity:.35}, {transform:'none', opacity:1}
           ], 155);
         }
       }
       if (!held) {
-        const y = game.rows.length + remaining * (reduceMotion.matches ? .65 : progress);
+        const y = landing * (reduceMotion.matches ? .65 : progress);
         tile.style.setProperty('--position', y.toFixed(4));
-        tile.classList.toggle('moving', remaining > 0 && progress < 1);
+        tile.classList.toggle('moving', landing > 0 && progress < 1);
       }
     });
   }
@@ -264,7 +278,7 @@
     startClock();
     game.selected.push({column, letter: lane.letter});
     updateGame();
-    const cell = grid.children[(SIZE - 1) * SIZE + column];
+    const cell = grid.children[landingRow(game.rows.length) * SIZE + column];
     const dy = from.top - cell.getBoundingClientRect().top;
     animate(cell, [
       {transform: 'translateY(' + dy + 'px)', zIndex: 1},
@@ -309,7 +323,7 @@
     updateGame();
     if (isDaily() && !game.started && !game.done && game.rows.length < SIZE - 1) {
       columns.forEach(({tile}, i) => {
-        const travel = grid.children[game.rows.length * SIZE + i].getBoundingClientRect().top -
+        const travel = grid.children[i].getBoundingClientRect().top -
           tile.getBoundingClientRect().top;
         animate(tile, [{transform:'translateY(' + travel + 'px)'}, {transform:'none'}], 490 + i * 36);
       });
@@ -415,7 +429,8 @@
     stopClock();
     const entry = settleRow(word, dictionary, timedOut ? ROW_MS : game.elapsed);
     if (entry.word) entry.start = placement(game.selected).start;
-    game.rows.push(entry);
+    // Keep the stack in screen order for scoring, replays and share cards.
+    game.rows.unshift(entry);
     game.score += entry.score;
     game.selected = [];
     game.started = false;
@@ -429,15 +444,14 @@
     beginRow();
     chime(entry.score ? [392, 523, 659] : [220, 164]);
     showMessage(entry.score ? entry.word + '  +' + entry.score + ' points' : 'Time’s up. Row skipped.', entry.score ? 'good' : 'bad', true);
-    animateRow(game.rows.length - 1);
+    animateRow(landingRow(game.rows.length - 1));
   }
 
   function animateRow(row) {
     for (let i = row * SIZE; i < (row + 1) * SIZE; i++) {
       const cell = grid.children[i];
-      const travel = grid.children[20 + i % SIZE].offsetTop - cell.offsetTop;
-      animate(cell, [{ transform: 'translateY(' + travel + 'px) scale(.93)', zIndex: 2 },
-        { transform: 'none', zIndex: 2 }], 250);
+      animate(cell, [{ transform: 'scale(.95)' }, { transform: 'scale(1.035)' },
+        { transform: 'none' }], 220);
     }
   }
 
@@ -456,7 +470,7 @@
     }
     beginRow();
     if (isDaily()) {
-      animateRow(4);
+      animateRow(0);
       if (game.bonuses.length) {
         showMessage('Vertical bonus  +' + sum(game.bonuses) + ' points', 'good');
         if (!reduceMotion.matches) grid.querySelectorAll('.vertical').forEach(cell => {
@@ -650,8 +664,8 @@
       <p>Make five words, one row at a time. Everyone gets the same falling letters today.</p>
       <div class="example" aria-label="Example, TRAIN">${[...'TRAIN'].map(c =>
         '<span style="--fill:' + color(c) + '">' + c + '<small>' + points[c] + '</small></span>').join('')}</div>
-      <p><b>Tap a column.</b> Its falling letter locks into the bottom square. Tap again to release it. The 30 seconds start on your first pick or when you press Start row.</p>
-      <p><b>Play 3–5 letters.</b> Pick columns in any order. Read left to right with no gaps. Play your word to move it up. At zero, valid words score automatically and other rows score zero.</p>
+      <p><b>Tap a column.</b> Its letter locks into the highlighted row. Tap again to release it. The 30 seconds start on your first pick or when you press Start row.</p>
+      <p><b>Build from the bottom.</b> Spell 3–5 letters left to right with no gaps. Each word stays put and the next row starts just above it. At zero, valid words score automatically and other rows score zero.</p>
       <p><b>Go long.</b> Add the tile values, plus 3 for four letters or 8 for five. TRAIN scores 13.</p>
       <p><b>Beat the clock.</b> Each valid row starts with a 6-point time bonus. It drops by 1 every five seconds, reaching zero at timeout.</p>
       <p><b>Score down, too.</b> Yellow marks show vertical words. After row five, each column’s longest unbroken word earns 10, 15 or 25 points for three, four or five letters, read top to bottom.</p>
@@ -980,7 +994,7 @@
   });
   window.addEventListener('storage', e => {
     if (e.key !== storageKey || !e.newValue || daily.done) return;
-    const updated = read(storageKey, null);
+    const updated = readDaily();
     if (!updated || updated.rows.length <= daily.rows.length) return;
     Object.assign(daily, updated);
     if (!isDaily()) return;

@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  dailySquare, dayKey, DAY_MS, dailyStream, settleRow, wordScore, verticals,
+  dailySquare, dayKey, DAY_MS, dailyStream, landingRow, settleRow, wordScore, verticals,
   shareText, adjacent, streak, placement, fallingTile, ROW_MS, totals, timeBonus,
   encodePattern, decodePattern, resultPattern
 } = require('../engine.js');
@@ -27,13 +27,29 @@ test('all players can catch the same word square in the correct columns on 365 b
           const tile = fallingTile(stream, c, ms);
           assert.ok(tile.progress >= 0 && tile.progress <= 1);
           assert.ok(tile.letter);
-          if (tile.letter === words[row][c]) appearances.add(tile.wave);
+          if (tile.letter === words[4 - row][c]) appearances.add(tile.wave);
         }
         assert.ok(appearances.size >= 2, date + ' row ' + row + ' column ' + c);
       }
     }
     assert.equal(verticals(rows(words), dictionary).filter(b => b.score === 25).length, 5);
   }
+});
+
+test('the stack fills upward while bonuses and shared rows read top to bottom', () => {
+  assert.deepEqual([0,1,2,3,4,5].map(landingRow), [4,3,2,1,0,-1]);
+  const board = Array(5).fill(null);
+  for (const [turn, word] of ['TEN','ART','CATS'].entries()) {
+    board[landingRow(turn)] = settleRow(word, dictionary);
+    assert.equal(board[4].word, 'TEN');
+  }
+  const bonuses = verticals(board, new Set(['CAT']));
+  assert.deepEqual(bonuses, [{column:0, start:2, word:'CAT', score:10}]);
+  board[1] = settleRow('', dictionary);
+  board[0] = settleRow('TRAIN', dictionary);
+  const result = {rows: board, bonuses};
+  assert.equal(resultPattern(result), '11111' + '00000' + '21110' + '21100' + '21100');
+  assert.equal(decodePattern(encodePattern(result)), resultPattern(result));
 });
 
 test('frame rate and the order of taps cannot change the letter sequence', () => {
