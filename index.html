@@ -41,6 +41,8 @@
     </symbol>
     <symbol id="locked" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke-width="2.6"/></symbol>
     <symbol id="down" viewBox="0 0 24 24"><path d="M12 4v15m-6-6 6 6 6-6" stroke-width="2.4"/></symbol>
+    <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4m0 1c5-5 9 3 15-1v10c-6 4-10-4-15 1z"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path fill="currentColor" d="m12 2 3 6.6 7.2.8-5.4 5 1.5 7.1-6.3-3.7-6.3 3.7 1.5-7.1-5.4-5 7.2-.8z"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path d="M7 4 19 12 7 20Z" fill="currentColor"/></symbol>
     <symbol id="pause" viewBox="0 0 24 24">
       <path stroke-width="3.5" d="M8 5v14m8-14v14"/>
@@ -100,6 +102,11 @@
       </div>
     </section>
     <div class="tip"><svg><use href="#bonus"/></svg><span id="tip"></span></div>
+    <div id="goal">
+      <span><svg><use href="#flag"/></svg><b id="goal-label"></b></span>
+      <div class="track" aria-hidden="true"><i id="projected"></i><i id="earned"></i></div>
+      <strong id="remaining"></strong>
+    </div>
   </main>
   <dialog id="panel" aria-labelledby="panel-title">
     <button class="close" aria-label="Close"><svg><use href="#cross"/></svg></button>

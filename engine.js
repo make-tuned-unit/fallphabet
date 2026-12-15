@@ -53,10 +53,51 @@ const Fallphabet = (() => {
   const shortWords = 'CAT ART SUN DOG MAP CUP BAT PEN SEA HAT ANT BUS CAR RED BED PIG FOX HEN JAM PIE EAT POT NET BOX TEA FAN GEM TOP KEY ICE RUN'.split(' ');
   const longWords = 'PLANT SMILE TRAIN BRAVE SHINE DREAM RIVER STORY HEART GRAPE STONE CLOUD LIGHT STORM BEACH CRANE'.split(' ');
 
-  function dailyStream(date, row) {
-    const rand = random(date + '/' + row);
+  // The first word in each family can grow at either end. Some can grow twice.
+  // Keep an early choice between banking the speed points and catching more.
+  const families = [
+    'ART CART CARTS', 'EAR PEAR PEARL', 'ROW GROW GROWN', 'ICE RICE PRICE',
+    'RED BRED', 'HAT CHAT CHATS', 'ASH CASH', 'PIN PINE SPINE',
+    'ORE CORE SCORE', 'LAY PLAY PLAYS', 'INK LINK BLINK', 'ALL TALL STALL',
+    'ATE LATE PLATE', 'HEN THEN', 'OWN TOWN TOWNS', 'EAT HEAT WHEAT',
+    'RAN RANT', 'END LEND BLEND', 'OUR FOUR', 'SEA SEAT SEATS',
+    'ILL HILL CHILL', 'WIN WIND WINDY', 'ARM FARM FARMS', 'PEN OPEN OPENS',
+    'ACE RACE TRACE', 'OIL BOIL', 'ANT PANT PANTS', 'TEN TENT TENTH',
+    'OLD GOLD', 'LOW GLOW', 'AID RAID BRAID', 'RIM TRIM',
+    'NET NETS', 'ELF SELF', 'OWL BOWL', 'AND LAND',
+    'OAT BOAT BOATS', 'AIR HAIR CHAIR', 'SIN SING SINGS', 'TOP STOP',
+    'FAN FANG FANGS', 'CAP CAPE', 'CAR CARD', 'EEL FEEL',
+    'CAT CATS', 'CAN CANE', 'FIN FINE', 'BED BEDS', 'FOX FOXY',
+    'DOG DOGS', 'BEE BEEN', 'CUP CUPS', 'KEY KEYS', 'JAM JAMS',
+    'BAT BATH', 'BAR BARK', 'BAG BAGS', 'BUN BUNT', 'TEA TEAM'
+  ].map(path => path.split(' '));
+
+  function opening(date, row, waves, reserved) {
+    const family = shuffle([...families], random('opening/' + date))[row];
+    const rand = random('columns/' + row + '/' + date);
+    const longest = family[family.length - 1];
+    const offset = longest.length === SIZE ? 0 : Math.floor(rand() * 2);
+    const position = word => offset + longest.indexOf(word);
+    const extras = shuffle(['XJZK'[Math.floor(rand() * 4)], 'CBPGM'[Math.floor(rand() * 5)]], rand);
+    const start = position(family[0]);
+    waves[0] = Array.from({ length: SIZE }, (_, column) => family[0][column - start] || extras.pop());
+    let wave = 0;
+    for (let step = 1; step < family.length; step++) {
+      const word = family[step];
+      const left = position(word);
+      const column = left < position(family[step - 1]) ? left : left + word.length - 1;
+      wave++;
+      if (wave === reserved[column]) wave++;
+      waves[wave][column] = word[column - left];
+    }
+  }
+
+  function dailyStream(date, row, practiceSeed = '') {
+    const seed = practiceSeed || date;
+    const rand = random(seed + '/' + row);
     const pick = bag => bag[Math.floor(rand() * bag.length)];
-    const target = dailySquare(date)[landingRow(row)];
+    const square = practiceSeed ? squares[Math.floor(random(seed)() * squares.length)] : dailySquare(date);
+    const target = square[landingRow(row)];
     const waves = [];
     for (let i = 0; i <= Math.floor(ROW_MS / FALL_MS); i++) {
       const letters = [pick('BCHPMRSTL'), pick('AEIOU'), pick('RNDSTLM'), pick('AEIOS'), pick('DTRYSPNE')];
@@ -72,10 +113,16 @@ const Fallphabet = (() => {
       waves.push(letters);
     }
     // Put every letter of the square in its actual column, twice per row.
+    const reserved = [];
     for (const offset of [1, 6]) {
       const turns = shuffle([0, 1, 2, 3, Math.floor(rand() * 4)], rand);
-      turns.forEach((turn, column) => { waves[offset + turn][column] = target[column]; });
+      turns.forEach((turn, column) => {
+        if (offset === 1) reserved[column] = offset + turn;
+        waves[offset + turn][column] = target[column];
+      });
     }
+    // Preserve the streams used in existing challenges.
+    if (practiceSeed || date >= '2026-12-16') opening(seed, row, waves, reserved);
     // The middle of each round offers a familiar four-letter fallback.
     const four = pick(['MOON','FISH','WIND','LAKE','JUMP','DARK','FALL','LEAF','KITE','SNOW','BIRD','TREE']);
     waves[5].splice(Math.floor(rand() * 2), 4, ...four);
@@ -88,7 +135,8 @@ const Fallphabet = (() => {
     const progress = wave === 0
       ? heights[column] + (1 - heights[column]) * elapsed / (FALL_MS + delays[column])
       : (time - wave * FALL_MS) / FALL_MS;
-    return { wave, letter: stream[wave][column], progress: Math.min(1, progress * 1.08) };
+    const next = stream[wave + 1]?.[column];
+    return { wave, letter: stream[wave][column], next, progress: Math.min(1, progress * 1.08) };
   }
 
   // Keep tap order for Undo, but always read a word left to right in its
@@ -128,7 +176,8 @@ const Fallphabet = (() => {
     for (let column = 0; column < SIZE; column++) {
       const letters = rows.map(r => letterAt(r, column) || '-').join('');
       search: for (let length = rows.length; length >= 3; length--) {
-        for (let start = 0; start + length <= rows.length; start++) {
+        // Keep the earlier word when the next row ties it.
+        for (let start = rows.length - length; start >= 0; start--) {
           const word = letters.slice(start, start + length);
           if (dictionary.has(word)) {
             bonuses.push({ column, start, word, score: [0, 0, 0, 10, 15, 25][length] });
@@ -138,6 +187,19 @@ const Fallphabet = (() => {
       }
     }
     return bonuses;
+  }
+
+  // A column can only improve as the stack grows. A four-letter word that
+  // extends a three-letter word adds five points, not a second full bonus.
+  function downGains(rows, candidate, dictionary) {
+    if (rows.length < 2) return [];
+    const banked = verticals(rows, dictionary);
+    return verticals([candidate, ...rows], dictionary)
+      .filter(hit => hit.start === 0)
+      .map(hit => ({
+        ...hit, gain: hit.score - (banked.find(b => b.column === hit.column)?.score || 0)
+      }))
+      .filter(hit => hit.gain > 0);
   }
 
   function streak(history, date) {
@@ -191,6 +253,6 @@ const Fallphabet = (() => {
   }
 
   return { SIZE, ROW_MS, DAY_MS, points, dayKey, dayNumber, dailySquare, dailyStream, landingRow, wordScore,
-    fallingTile, placement, letterAt, timeBonus, totals, settleRow, verticals, isVertical, adjacent, streak, resultPattern, encodePattern, decodePattern, shareText, shuffle };
+    fallingTile, placement, letterAt, timeBonus, totals, settleRow, verticals, downGains, isVertical, adjacent, streak, resultPattern, encodePattern, decodePattern, shareText, shuffle };
 })();
 if (typeof module !== 'undefined') module.exports = Fallphabet;

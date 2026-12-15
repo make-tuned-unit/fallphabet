@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const {
   dailySquare, dayKey, DAY_MS, dailyStream, landingRow, settleRow, wordScore, verticals,
   shareText, adjacent, streak, placement, fallingTile, ROW_MS, totals, timeBonus,
-  encodePattern, decodePattern, resultPattern
+  encodePattern, decodePattern, resultPattern, downGains
 } = require('../engine.js');
 const dictionary = new Set(require('../assets/words.js').split(/\s+/));
 const rows = words => words.map(word => settleRow(word, dictionary));
 
 test('all players can catch the same word square in the correct columns on 365 boards', () => {
-  const firstDay = Date.parse('2026-01-01');
+  const firstDay = Date.parse('2026-12-16');
   for (let day = 0; day < 365; day++) {
     const date = dayKey(firstDay + day * DAY_MS);
     const words = dailySquare(date);
@@ -18,7 +18,13 @@ test('all players can catch the same word square in the correct columns on 365 b
       const replay = dailyStream(date, row);
       assert.deepEqual(stream, replay);
       const opener = stream[0].join('');
-      assert.ok([0, 1, 2].some(i => dictionary.has(opener.slice(i, i + 3))), opener);
+      const canGrow = [0, 1, 2].some(i => {
+        const word = opener.slice(i, i + 3);
+        return dictionary.has(word) && stream.slice(1, 3).some(wave =>
+          (i > 0 && dictionary.has(wave[i - 1] + word)) ||
+          (i < 2 && dictionary.has(word + wave[i + 3])));
+      });
+      assert.ok(canGrow, date + ' ' + opener);
       const middle = stream[5].join('');
       assert.ok([0, 1].some(i => dictionary.has(middle.slice(i, i + 4))), middle);
       for (let c = 0; c < 5; c++) {
@@ -34,6 +40,41 @@ test('all players can catch the same word square in the correct columns on 365 b
     }
     assert.equal(verticals(rows(words), dictionary).filter(b => b.score === 25).length, 5);
   }
+});
+
+test('the queue previews the next letter in each lane, including the last drop', () => {
+  const stream = dailyStream('2027-01-03', 1);
+  for (let column = 0; column < 5; column++) {
+    let tile = fallingTile(stream, column, 0);
+    for (let ms = 50; ms <= ROW_MS; ms += 50) {
+      const after = fallingTile(stream, column, ms);
+      if (after.wave !== tile.wave) assert.equal(after.letter, tile.next);
+      tile = after;
+    }
+    assert.equal(tile.next, undefined);
+  }
+});
+
+test('stars pay only the increase when extending a down word', () => {
+  const allowed = new Set(['ART', 'CART', 'CHART', 'EAR', 'HEAR', 'SHEAR']);
+  const stack = rows(['EAT','ART','RUN']);
+  const gains = downGains(stack, {word:'HAT'}, allowed);
+  assert.deepEqual(gains, [{column:0, word:'HEAR', start:0, score:15, gain:5}]);
+  stack.unshift({word:'HAT'});
+  assert.equal(downGains(stack, {word:'SEA'}, allowed)[0].gain, 10);
+  assert.deepEqual(downGains(stack, {word:'SEA', start:1}, allowed), []);
+  assert.deepEqual(downGains([{word:''},...stack.slice(1)], {word:'HAT'}, allowed), []);
+});
+
+test('practice cannot change the shared stream or the previous puzzle', () => {
+  const date = '2026-12-15';
+  const shared = dailyStream(date, 0);
+  assert.equal(shared[0].join(''), 'PFANZ');
+  const practice = dailyStream(date, 0, 'practice/abc');
+  assert.notDeepEqual(practice, shared);
+  assert.deepEqual(practice, dailyStream(date, 0, 'practice/abc'));
+  assert.notDeepEqual(practice, dailyStream(date, 0, 'practice/other'));
+  assert.deepEqual(shared, dailyStream(date, 0));
 });
 
 test('the stack fills upward while bonuses and shared rows read top to bottom', () => {

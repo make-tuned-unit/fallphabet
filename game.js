@@ -2,7 +2,7 @@
   'use strict';
 
   const { SIZE, ROW_MS, DAY_MS, points, dayKey, dayNumber, dailyStream, landingRow, wordScore,
-    fallingTile, placement, letterAt, timeBonus, totals, settleRow, verticals, isVertical, adjacent, streak, resultPattern, encodePattern, decodePattern, shareText, shuffle } = Fallphabet;
+    fallingTile, placement, letterAt, timeBonus, totals, settleRow, verticals, downGains, isVertical, adjacent, streak, resultPattern, encodePattern, decodePattern, shareText, shuffle } = Fallphabet;
   const dictionary = new Set(WORD_LIST.split(/\s+/));
   const $ = id => document.getElementById(id);
   const panel = $('panel');
@@ -19,6 +19,7 @@
     catch { return memory.get(key) ?? fallback; }
   }
   function save(key, value) {
+    if (!key) return;
     memory.set(key, value);
     try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Session-only storage */ }
   }
@@ -28,13 +29,17 @@
   const date = /^\d{4}-\d\d-\d\d$/.test(requested) && Number.isFinite(Date.parse(requested))
     && requested >= '2025-07-10' && requested <= dayKey() && dayKey(Date.parse(requested)) === requested
     ? requested : dayKey();
-  const target = /^\d{1,6}$/.test(params.get('beat')) ? Number(params.get('beat')) : null;
+  const practiceSeed = params.has('practice') && !requested ? 'practice/' + Math.random() : '';
+  const target = !practiceSeed && /^\d{1,6}$/.test(params.get('beat')) ? Number(params.get('beat')) : null;
   const challengeMode = params.get('mode') === 'arcade' ? 'arcade' : 'daily';
+  const dailyGoal = target !== null && challengeMode === 'daily' ? target + 1 : 80;
   const historyKey = 'fallphabet-five-history';
-  const storageKey = 'fallphabet-columns-v1-' + date;
+  const storageKey = practiceSeed ? null : 'fallphabet-columns-v1-' + date;
   const daily = readDaily() || { ...freshGame('daily'), stacked: true };
   let arcade = freshGame('arcade');
   let game, stream, animation, lastTick, messageTimer, drag, transition, audio;
+  let opportunities, stroke;
+  let preview = [];
   let soundOn = read('fallphabet-sound', true);
   const drops = new Map();
 
@@ -44,6 +49,7 @@
   }
 
   function readDaily() {
+    if (!storageKey) return null;
     const run = read(storageKey, null);
     // Older saves built downward. Keep finished scores and their boards intact.
     if (run && !run.stacked && !run.done) {
@@ -99,6 +105,9 @@
   }
 
   const isDaily = () => game === daily;
+  const isPractice = () => isDaily() && !!practiceSeed;
+  const gain = hits => hits.reduce((total, hit) => total + hit.gain, 0);
+  const downLabel = hits => '↓ ' + (hits.length === 1 ? hits[0].word : hits.length + ' words') + ' +' + gain(hits);
   const currentWord = () => isDaily() ? placement(game.selected).word : game.selected.map(tile => tile.letter).join('');
   const hasTarget = () => target !== null && game.mode === challengeMode;
   const dateLabel = () => new Date(date).toLocaleDateString('en-US', {
@@ -106,8 +115,8 @@
   });
 
   function updateHeading() {
-    $('title').textContent = isDaily() ? (date === dayKey() ? 'Daily Puzzle' : 'Past Puzzle') : 'Arcade';
-    $('edition').textContent = hasTarget() ? 'Beat ' + target + ' points' :
+    $('title').textContent = isPractice() ? 'Practice' : isDaily() ? (date === dayKey() ? 'Daily Puzzle' : 'Past Puzzle') : 'Arcade';
+    $('edition').textContent = isPractice() ? 'Unranked' : hasTarget() ? 'Beat ' + target + ' points' :
       isDaily() ? dateLabel() + '  ·  #' + dayNumber(date) : 'Best score · ' + personalBest('arcade');
     if ($('score').textContent !== String(game.score)) {
       $('score').textContent = game.score;
@@ -116,10 +125,20 @@
     $('row-label').textContent = isDaily() ? 'Row' : 'Chain';
     $('row').innerHTML = isDaily() ? Math.min(SIZE, game.rows.length + 1) + '<small>/5</small>' :
       Math.max(1, game.currentChain) + '×';
-    $('tip').innerHTML = isDaily()
-      ? 'Play <b>3–5 letters</b> across. Earn <b>vertical bonuses</b>.'
-      : 'Connect <b>3 or more</b> touching letters. Clear words before a column overflows.';
+    if (!isDaily()) $('tip').innerHTML = 'Connect <b>3 or more</b> touching letters. Clear words before a column overflows.';
     renderClock();
+  }
+
+  function renderGoal(potential) {
+    const toGo = dailyGoal - game.score;
+    const reached = toGo <= 0;
+    $('goal').classList.toggle('reached', reached);
+    $('goal').querySelector('use').setAttribute('href', reached ? '#star' : '#flag');
+    $('goal-label').textContent = (hasTarget() ? 'Win at ' : 'Goal ') + dailyGoal;
+    $('earned').style.width = Math.min(100, 100 * game.score / dailyGoal) + '%';
+    $('projected').style.width = Math.min(100, 100 * (game.score + potential) / dailyGoal) + '%';
+    $('remaining').textContent = reached ? (hasTarget() ? 'Ahead!' : 'Goal met!') :
+      game.done ? toGo + ' short' : toGo + ' to go';
   }
 
   function renderClock() {
@@ -138,6 +157,11 @@
     const valid = dictionary.has(word);
     $('lock').classList.toggle('valid', valid);
     const ready = isDaily() && !game.done && !game.started;
+    const speed = timeBonus(game.elapsed);
+    const base = valid ? wordScore(word) : 0;
+    const across = base + speed;
+    const potential = valid ? across + gain(preview) : 0;
+    if (isDaily()) renderGoal(potential);
     $('lock-text').textContent = game.done ? 'View results' : ready ? 'Start row' : isDaily() ? 'Play word' : 'Clear word';
     $('lock').querySelector('use').setAttribute('href', ready ? '#play' : '#enter');
     $('undo-btn').disabled = game.done || !game.selected.length;
@@ -147,15 +171,15 @@
       showMessage(isDaily() ? 'Puzzle complete' : 'Game over');
     } else if (valid) {
       if (isDaily()) {
-        const speed = timeBonus(game.elapsed);
-        const base = wordScore(word);
-        $('lock-text').textContent = 'Play +' + (base + speed);
-        showMessage(word + '  ·  ' + base + ' pts + ' + speed + ' for speed', 'good');
+        $('lock-text').textContent = 'Play +' + potential;
+        showMessage(preview.length ? word + ' +' + across + '   ·   ' + downLabel(preview) :
+          word + '  ·  ' + base + ' pts + ' + speed + ' for speed', 'good');
       } else {
-        showMessage(word + '  ·  +' + wordScore(word) * chainFactor() + ' points', 'good');
+        showMessage(word + '  ·  +' + base * chainFactor() + ' points', 'good');
       }
     } else if (!game.started) {
-      showMessage(isDaily() ? 'Tap a column to lock its letter' : 'Tap a tile to start', 'ready');
+      showMessage(!isDaily() ? 'Tap a tile to start' : opportunities.some(hits => hits.length)
+        ? 'Gold stars score down, too' : 'Tap or swipe to catch 3–5 letters', 'ready');
     } else if (!isDaily()) {
       showMessage(word || 'Connect touching letters');
     } else if (gap) {
@@ -172,11 +196,10 @@
     const landing = landingRow(game.rows.length);
     const board = isDaily() ? Array(landing + 1).fill(null).concat(game.rows) : [];
     const candidate = placement(game.selected);
-    let preview = [];
-    if (isDaily() && !game.done && dictionary.has(candidate.word)) {
-      board[landing] = candidate;
-      preview = verticals(board, dictionary).filter(b => b.start === landing);
-    }
+    const held = Array(SIZE).fill('-');
+    if (isDaily()) for (const tile of game.selected) held[tile.column] = tile.letter;
+    const stars = isDaily() && !game.done ? downGains(game.rows, { word: held.join('') }, dictionary) : [];
+    preview = dictionary.has(candidate.word) ? stars : [];
     for (let index = 0; index < SIZE * SIZE; index++) {
       const r = Math.floor(index / SIZE), c = index % SIZE;
       const active = isDaily() && r === landing;
@@ -201,13 +224,15 @@
           cell.classList.add('filled');
           if (active) {
             cell.insertAdjacentHTML('beforeend', icon('locked') + '<small>' + points[letter] + '</small>');
+            const hit = stars.find(star => star.column === c)?.gain;
+            if (hit) cell.insertAdjacentHTML('beforeend', '<i class="prize">' + icon('star') + '<b>+' + hit + '</b></i>');
           } else {
             cell.setAttribute('aria-label', 'Select ' + letter);
           }
         }
         if (!isDaily() && game.selected.some(t => t.id === index)) cell.classList.add('selected');
-        if (isVertical(game.bonuses, r, c)) cell.classList.add('vertical');
-        if (isVertical(preview, r, c)) cell.classList.add('crossing');
+        if (settled && isVertical(game.bonuses, r - landing - 1, c)) cell.classList.add('vertical');
+        if (isVertical(preview, r - landing, c)) cell.classList.add('crossing');
       }
       cells.push(cell);
     }
@@ -221,38 +246,65 @@
     const button = document.createElement('button');
     button.className = 'column';
     button.dataset.column = column;
-    button.innerHTML = '<span class="falling"><span class="face"><span></span><small></small></span></span>';
-    const tile = button.firstElementChild;
-    const [glyph, value] = tile.firstElementChild.children;
+    button.innerHTML = '<span class="queued" aria-hidden="true">' + icon('down') + '<b></b></span>' +
+      '<span class="falling"><span class="face"><span></span><small></small>' +
+      '<i class="prize" hidden>' + icon('star') + '<b></b></i></span></span>';
+    const queue = button.firstElementChild;
+    const tile = button.lastElementChild;
+    const [glyph, value, prize] = tile.firstElementChild.children;
     $('columns').append(button);
     button.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || !event.isPrimary || !canPlay()) return;
       event.preventDefault();
+      if (!button.matches('[aria-pressed=true]')) {
+        button.setPointerCapture(event.pointerId);
+        stroke = { id: event.pointerId, last: column };
+      }
       toggleColumn(column);
     });
+    button.addEventListener('pointermove', event => {
+      if (stroke?.id !== event.pointerId) return;
+      const box = $('columns').getBoundingClientRect();
+      if (event.clientY < box.top || event.clientY > box.bottom) return;
+      const position = SIZE * (event.clientX - box.left) / box.width;
+      if (Math.abs(position - stroke.last - .5) < .62) return;
+      // Fast swipes can cross more than one column between pointer events.
+      const end = Math.min(SIZE - 1, Math.max(0, Math.floor(position)));
+      while (stroke && stroke.last !== end) {
+        stroke.last += Math.sign(end - stroke.last);
+        if (!columns[stroke.last].held) toggleColumn(stroke.last);
+      }
+    });
+    button.addEventListener('lostpointercapture', () => { stroke = null; });
     button.addEventListener('click', event => {
       if (event.detail === 0) toggleColumn(column);
     });
-    return {button, tile, glyph, value};
+    return {button, tile, glyph, value, queue, prize};
   });
 
   function renderColumns() {
     const landing = landingRow(game.rows.length);
     columns.forEach((lane, column) => {
-      const {button, tile, glyph, value} = lane;
+      const {button, tile, glyph, value, queue, prize} = lane;
       const held = game.selected.find(t => t.column === column);
-      const {wave, letter, progress} = fallingTile(stream, column, game.elapsed);
+      const {wave, letter, next, progress} = fallingTile(stream, column, game.elapsed);
       if (lane.wave !== wave || lane.held !== held || lane.letter !== letter) {
         lane.wave = wave;
         lane.held = held;
         lane.letter = letter;
         const shown = held?.letter || letter;
+        const chance = opportunities[wave].find(hit => hit.column === column);
+        queue.hidden = !next || !!held;
+        queue.lastElementChild.textContent = next || '';
         button.dataset.letter = shown;
         button.setAttribute('aria-pressed', !!held);
         button.setAttribute('aria-label', 'Column ' + (column + 1) + ', ' +
-          (held ? 'release ' : 'lock ') + shown + ', ' + points[shown] + (points[shown] === 1 ? ' point' : ' points'));
+          (held ? 'release ' : 'lock ') + shown + ', ' + points[shown] + (points[shown] === 1 ? ' point' : ' points') +
+          (!held && chance ? ', ' + chance.gain + ' extra down' : '') + (!held && next ? ', next ' + next : ''));
         tile.hidden = !!held;
         if (!held) {
+          prize.hidden = !chance;
+          if (chance) prize.lastElementChild.textContent = '+' + chance.gain;
           glyph.textContent = letter;
           value.textContent = points[letter];
           tile.style.setProperty('--fill', color(letter));
@@ -264,7 +316,7 @@
       if (!held) {
         const y = landing * (reduceMotion.matches ? .65 : progress);
         tile.style.setProperty('--position', y.toFixed(4));
-        tile.classList.toggle('moving', landing > 0 && progress < 1);
+        tile.classList.toggle('moving', y > .23 && progress < 1);
       }
     });
   }
@@ -275,7 +327,9 @@
     const previous = game.selected.findIndex(t => t.column === column);
     if (previous >= 0) { remove(previous); return; }
     const from = lane.tile.getBoundingClientRect();
+    const before = currentWord();
     startClock();
+    const prize = opportunities[lane.wave].find(hit => hit.column === column)?.gain;
     game.selected.push({column, letter: lane.letter});
     updateGame();
     const cell = grid.children[landingRow(game.rows.length) * SIZE + column];
@@ -285,7 +339,30 @@
       {transform: 'scale(1.045)', offset:.78, zIndex: 1},
       {transform: 'none'}
     ], 185);
-    chime([330 * Math.pow(2, game.selected.length / 6)]);
+    const pitch = [330, 392, 494, 587, 784][game.selected.length - 1];
+    const {word, start} = placement(game.selected);
+    if (dictionary.has(word)) {
+      chime([pitch, pitch * 1.5], .15);
+      animate($('lock'), [{transform:'scale(.96)'}, {transform:'scale(1.045)'}, {transform:'none'}], 225);
+      if (dictionary.has(before)) {
+        const extra = wordScore(word) - wordScore(before) + (prize || 0);
+        showMessage(before + ' → ' + word + '   ·   +' + extra + ' more', 'good', true);
+        if (!reduceMotion.matches) {
+          const pop = document.createElement('span');
+          pop.className = 'pop';
+          pop.textContent = '+' + extra;
+          cell.append(pop);
+          pop.onanimationend = () => pop.remove();
+        }
+      } else if (word.length === 3 && !preview.length) {
+        // A nudge only when an adjacent letter is here or due next. Don't
+        // reveal which side to use, or suggest waiting for a dead end.
+        const canGrow = [start - 1, start + word.length].some(c => columns[c] &&
+          stream.slice(columns[c].wave, columns[c].wave + 2)
+            .some(letters => dictionary.has(c < start ? letters[c] + word : word + letters[c])));
+        if (canGrow) showMessage(word + '   ·   Can you add a letter?', 'good', true);
+      }
+    } else chime([pitch]);
   }
 
   function updateGame() {
@@ -306,7 +383,10 @@
     $('columns').hidden = !isDaily() || game.done;
     field.hidden = isDaily();
     if (!game.done && isDaily()) {
-      stream = dailyStream(date, game.rows.length);
+      stream = dailyStream(date, game.rows.length, practiceSeed);
+      opportunities = stream.map(letters => downGains(game.rows, {word:letters.join('')}, dictionary));
+      game.bonuses = verticals(game.rows, dictionary);
+      game.score = totals(game).total;
       columns.forEach(lane => { lane.wave = null; });
     }
     field.classList.toggle('ready', !game.started);
@@ -337,7 +417,7 @@
     stopClock();
     game = mode === 'daily' ? daily : arcade;
     if (!isDaily() && !game.board) prepareArcade();
-    $('daily').setAttribute('aria-pressed', isDaily());
+    $('daily').setAttribute('aria-pressed', isDaily() && !isPractice());
     $('arcade').setAttribute('aria-pressed', !isDaily());
     beginRow();
     if (game.done) showResults();
@@ -429,9 +509,10 @@
     stopClock();
     const entry = settleRow(word, dictionary, timedOut ? ROW_MS : game.elapsed);
     if (entry.word) entry.start = placement(game.selected).start;
+    const hits = preview;
+    const metGoal = game.score < dailyGoal && game.score + entry.score + gain(hits) >= dailyGoal;
     // Keep the stack in screen order for scoring, replays and share cards.
     game.rows.unshift(entry);
-    game.score += entry.score;
     game.selected = [];
     game.started = false;
     game.elapsed = 0;
@@ -442,16 +523,29 @@
       return;
     }
     beginRow();
-    chime(entry.score ? [392, 523, 659] : [220, 164]);
-    showMessage(entry.score ? entry.word + '  +' + entry.score + ' points' : 'Time’s up. Row skipped.', entry.score ? 'good' : 'bad', true);
+    chime(!entry.score ? [220, 164] : hits.length || metGoal ? [392, 523, 659, 784, 1046] :
+      word.length === SIZE ? [392, 494, 587, 784] : [392, 523, 659]);
+    const earned = hits.length ? entry.word + ' +' + entry.score + '  ·  ' + downLabel(hits)
+      : (metGoal ? 'Goal met!  ' : '') + entry.word + '  +' + entry.score + ' points';
+    showMessage(entry.score ? earned : 'Time’s up. Row skipped.', entry.score ? 'good' : 'bad', true);
     animateRow(landingRow(game.rows.length - 1));
+    if (!reduceMotion.matches) {
+      for (const hit of hits) {
+        for (let i = 0; i < hit.word.length; i++) {
+          grid.children[(SIZE - game.rows.length + i) * SIZE + hit.column].animate(
+            [{background:'#fff4ca'}, {transform:'scale(1.08)'}, {transform:'none'}],
+            { duration: 310, delay: 90 + i * 75 });
+        }
+      }
+    }
   }
 
   function animateRow(row) {
     for (let i = row * SIZE; i < (row + 1) * SIZE; i++) {
       const cell = grid.children[i];
-      animate(cell, [{ transform: 'scale(.95)' }, { transform: 'scale(1.035)' },
-        { transform: 'none' }], 220);
+      if (!reduceMotion.matches && cell.textContent) cell.animate([
+        {transform:'scale(.94)'}, {transform:'translateY(-5%) scale(1.045)'}, {transform:'none'}
+      ], { duration: 245, delay: (i % SIZE) * 42 });
     }
   }
 
@@ -463,7 +557,7 @@
     const previous = read(historyKey, []);
     const record = { date, mode: game.mode, score: game.score, verticals: game.bonuses.length,
       words: game.rows.filter(row => row.word).length, chain: game.chain, elapsed: game.elapsed };
-    if (isDaily() && date === dayKey()) {
+    if (isDaily() && !isPractice() && date === dayKey()) {
       save(historyKey, [record, ...previous.filter(r => r.mode !== 'daily' || r.date !== date)]);
     } else if (!isDaily()) {
       save(historyKey, [record, ...previous]);
@@ -626,7 +720,7 @@
   }
 
   // Arcade still supports tracing a word through adjacent tiles.
-  function cancelDrag() { drag = null; }
+  function cancelDrag() { drag = null; stroke = null; }
   grid.addEventListener('pointerdown', e => {
     const cell = e.target.closest('button');
     if (isDaily() || !cell || !e.isPrimary || e.button !== 0 || !canPlay()) return;
@@ -661,14 +755,14 @@
   }
   function showRules() {
     const dailyGuide = `
-      <p>Make five words, one row at a time. Everyone gets the same falling letters today.</p>
+      <p>Aim for ${dailyGoal} points in five rows. ${isPractice() ? 'Practice won’t affect your Daily or streak.' : 'Everyone gets the same falling letters in the Daily.'}</p>
       <div class="example" aria-label="Example, TRAIN">${[...'TRAIN'].map(c =>
         '<span style="--fill:' + color(c) + '">' + c + '<small>' + points[c] + '</small></span>').join('')}</div>
-      <p><b>Tap a column.</b> Its letter locks into the highlighted row. Tap again to release it. The 30 seconds start on your first pick or when you press Start row.</p>
+      <p><b>Tap a column or swipe across several.</b> Tap again to release a letter. You have 30 seconds from your first pick or Start row.</p>
       <p><b>Build from the bottom.</b> Spell 3–5 letters left to right with no gaps. Each word stays put and the next row starts just above it. At zero, valid words score automatically and other rows score zero.</p>
-      <p><b>Go long.</b> Add the tile values, plus 3 for four letters or 8 for five. TRAIN scores 13.</p>
+      <p><b>Watch what’s next.</b> Small letters above the board fall next. Keep RAIN and catch a T to make TRAIN. Add the tile values, plus 3 for four letters or 8 for five.</p>
       <p><b>Beat the clock.</b> Each valid row starts with a 6-point time bonus. It drops by 1 every five seconds, reaching zero at timeout.</p>
-      <p><b>Score down, too.</b> Yellow marks show vertical words. After row five, each column’s longest unbroken word earns 10, 15 or 25 points for three, four or five letters, read top to bottom.</p>
+      <p><b>Catch a star.</b> Play its letter in a word to score down, too. Each column pays for its longest word from top to bottom. Three, four or five letters earn 10, 15 or 25 points. Extend a word to earn the difference.</p>
       <p class="fine">On a keyboard, press 1–5 for a column, Backspace to undo and Enter to play. A new Daily arrives at midnight UTC.</p>`;
     const arcadeGuide = `
       <p>Keep the stack from overflowing as the letters speed up.</p>
@@ -676,8 +770,10 @@
       <p><b>Clear words.</b> Connect at least three letters and press Clear word. The rest of the column falls to fill the gaps.</p>
       <p><b>Chain clears.</b> Finish another word within five seconds to multiply its points. Your chain can reach 5×.</p>
       <p>When a new letter lands on a full column, your run ends.</p>`;
+    const practiceLink = isDaily() && !isPractice() && !game.started
+      ? '<button class="link" data-action="practice">Try an unranked practice round</button>' : '';
     openPanel('How to play', (isDaily() ? dailyGuide : arcadeGuide) +
-      '<button class="btn primary" data-action="close">Got it</button>');
+      '<button class="btn primary" data-action="close">Got it</button>' + practiceLink);
   }
 
   function renderLines(items) {
@@ -721,9 +817,10 @@
     }
     if (!isDaily()) return 'Game over';
     if (game.bonuses.length === SIZE && game.bonuses.every(b => b.word.length === SIZE)) return 'Perfect square!';
+    if (game.score >= dailyGoal) return 'Goal reached!';
     if (game.bonuses.length > 0) return 'Scored both ways!';
     if (game.rows.every(r => r.word)) return 'Five for five!';
-    return 'Daily complete';
+    return isPractice() ? 'Practice complete' : 'Daily complete';
   }
 
   function dailyHistory() {
@@ -776,6 +873,12 @@
     }
     const scoreline = '<div class="tally" aria-label="Your points"><div><b>' + across +
       '</b>Across</div><div><b>' + down + '</b>Down</div><div><b>' + time + '</b>Time</div></div>';
+    if (isPractice()) {
+      return '<div class="result-date">Practice · Unranked</div>' + graphic + scoreline +
+        '<button class="btn primary" data-action="practice">Practice again</button>' +
+        '<div class="result-links"><button class="link" data-action="breakdown">See words</button>' +
+        '<button class="link" data-action="today">Today’s Daily</button></div>';
+    }
     const day = 'Daily #' + dayNumber(date);
     const label = hasTarget() ? (opponent ? '' : 'Target ' + target) : personalNote();
     const history = date === dayKey() ? '<div class="habit"><strong>' +
@@ -788,7 +891,8 @@
       '<div class="result-links"><button class="link" data-action="card">Save card</button>' +
       '<button class="link" data-action="breakdown">See words</button>' +
       '<button class="link" data-action="rankings">Leaderboard</button></div>' + history +
-      '<button class="link try-arcade" data-action="again">Play Arcade</button>';
+      '<div class="result-links"><button class="link try-arcade" data-action="practice">Practice round</button>' +
+      '<button class="link try-arcade" data-action="again">Play Arcade</button></div>';
   }
 
   function showBreakdown() {
@@ -828,7 +932,7 @@
   }
 
   function nextPuzzle() {
-    if (date < dayKey() && !requested && isDaily() && !game.started && !game.rows.length && !panel.open) {
+    if (date < dayKey() && !requested && isDaily() && !isPractice() && !game.started && !game.rows.length && !panel.open) {
       location.replace(location.pathname);
       return;
     }
@@ -878,7 +982,7 @@
     const seed = 'C1' + dayNumber(date);
     const table = dailyBoard ? 'daily_challenge_leaderboard' : 'taptile_leaderboard';
     const endpoint = SUPABASE_CONFIG.url + '/rest/v1/' + table;
-    const canPost = run.done && run.score > 0 && !run.published && (!dailyBoard || dayKey() === date);
+    const canPost = run.done && run.score > 0 && !run.published && !isPractice() && (!dailyBoard || dayKey() === date);
     const form = canPost ? `
       <form id="publish">
         <label for="alias">Post your ${run.score} points publicly</label>
@@ -953,6 +1057,7 @@
     if (action === 'breakdown') showBreakdown();
     if (action === 'close') panel.close();
     if (action === 'today') location.assign(location.pathname);
+    if (action === 'practice') location.assign(location.pathname + '?practice=1');
     if (action === 'again') playAgain();
   });
 
@@ -982,7 +1087,7 @@
     updateAudio();
     chime([440, 554]);
   };
-  $('daily').onclick = () => setMode('daily');
+  $('daily').onclick = () => practiceSeed ? location.assign(location.pathname) : setMode('daily');
   $('arcade').onclick = () => setMode('arcade');
   $('rules').onclick = () => showRules();
   $('stats').onclick = () => showStats();
