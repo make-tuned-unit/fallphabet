@@ -7,7 +7,7 @@ const SUPABASE_CONFIG = {
 };
 
 // Initialize Supabase client
-const supabaseClient = supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+const supabaseClient = window.supabase?.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
 
 // Export for use in other scripts
 window.supabaseClient = supabaseClient; 
