@@ -517,7 +517,10 @@
     }
     const info = [['Points',game.score],['Words',game.words],['Best chain',game.chain + '×']];
     const button = practice ? '<a class="btn primary" href="?practice=1">Play again</a>' :
-      '<button class="btn primary" id="share">' + art('share-icon') + (challenge ? 'Share back' : 'Share score') + '</button>';
+      '<div class="share-actions"><button class="btn primary" id="share">' + art('share-icon') +
+      (challenge ? 'Share back' : 'Share score') + '</button>' +
+      '<button class="btn" id="share-card" aria-label="Share scorecard as an image" title="Share one-line scorecard">' +
+      art('picture') + 'Card</button></div>';
     open(title, '<div class="result-progress"><div class="note">' + (practice ? 'Practice · Unranked' : heading) + '</div>' +
       '<div class="result-count">' + game.collected.length + '<span>/26</span></div>' +
       '<div class="result-az" id="result"></div><p class="note" id="result-note"></p></div><div class="result-actions"><div class="totals">' +
@@ -531,13 +534,26 @@
     $('result-note').textContent = note;
     alphabet($('result'), game.collected);
     standings.resultSummary();
-    if (!practice) $('share').onclick = share;
+    if (!practice) {
+      $('share').onclick = share;
+      $('share-card').onclick = async () => {
+        const feedback = $('feedback');
+        try {
+          feedback.textContent = await shareScorecard(game,heading,standings.shareRank(),challengeUrl());
+        } catch {
+          feedback.textContent = 'Couldn’t make the card. Use Share score for text.';
+        }
+      };
+    }
   }
-  async function share() {
+  function challengeUrl() {
     const url = new URL(location.protocol === 'file:' ? 'https://fallphabet.com/' : './', location.href);
     url.search = new URLSearchParams({puzzle:date,letters:game.collected.length,beat:game.score});
     url.hash = '';
-    const message = C.share(game, heading, url.href, standings.shareRank());
+    return url.href;
+  }
+  async function share() {
+    const message = C.share(game, heading, challengeUrl(), standings.shareRank());
     if (navigator.share) {
       try { await navigator.share({title:'Fallphabet',text:message}); return; }
       catch (err) { if (err.name === 'AbortError') return; }

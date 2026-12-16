@@ -122,12 +122,25 @@ test('the last new letter pays for time exactly once, even on a cascade', () => 
   assert.equal(timedOut.bonus,0);
 });
 
-test('a challenge shares the progress grid without revealing words or the supply', () => {
+test('a challenge shares one boxed A–Z line without revealing words or the supply', () => {
   const seed = '2026-12-16', p = C.puzzle(seed), g = C.create(seed);
   C.play(g,p,p.demo,dictionary);
   const text = C.share(g,'A–Z #525','https://fallphabet.com/');
-  assert.equal([...text].filter(c=>c==='🟩').length,g.collected.length);
-  assert.equal([...text].filter(c=>c==='⬜').length,26-g.collected.length);
+  const [title,letters,stats,url] = text.split('\n');
+  assert.equal(title, 'Fallphabet A–Z #525 · ' + g.collected.length + '/26');
+  assert.equal([...letters.replaceAll('\uFE0E','')].length,26);
+  assert.equal([...letters].filter(c=>c==='□').length,26-g.collected.length);
+  assert.ok(stats.startsWith(g.score+' pts'));
+  assert.equal(url,'https://fallphabet.com/');
   assert.ok(!text.includes(p.first) && !text.includes(p.second));
   assert.ok(text.endsWith('https://fallphabet.com/'));
+});
+
+test('share boxes stay in alphabetical order, including gaps, with no flags or mid-alphabet return', () => {
+  const g = C.create('2026-12-16');
+  const strip = collected => C.share({...g,collected},'Daily','https://fallphabet.com/').split('\n')[1];
+  assert.equal(strip(''), '□'.repeat(26));
+  const full = '🅰\uFE0E🅱\uFE0E🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾\uFE0E🅿\uFE0E🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉';
+  assert.equal(strip([...C.AZ].reverse().join('')),full);
+  assert.equal(strip(C.AZ.replace(/[FKMW]/g,'')),full.replace(/[🅵🅺🅼🆆]/gu,'□'));
 });

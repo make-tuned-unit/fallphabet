@@ -207,9 +207,14 @@ const Cascade = (() => {
   }
 
   function share(game, heading, url, placement = '') {
-    const marks = [...AZ].map(c => game.collected.includes(c) ? '🟩' : '⬜');
+    // Negative squared letters stay separate, unlike regional indicators
+    // which pair up into flags. Keep A, B, O and P in the same text style.
+    const marks = [...AZ].map((letter, i) => {
+      if (!game.collected.includes(letter)) return '□';
+      return String.fromCodePoint(0x1f170 + i) + ('ABOP'.includes(letter) ? '\uFE0E' : '');
+    }).join('');
     return ['Fallphabet ' + heading + ' · ' + game.collected.length + '/26',
-      marks.slice(0,13).join(''), marks.slice(13).join(''),
+      marks,
       game.score + ' pts · ' + game.words + ' words · ' + game.chain + '× best chain', placement, url].filter(Boolean).join('\n');
   }
 

@@ -11,6 +11,8 @@
   @container (max-width:720px){h1 img{display:none}h1{font-size:clamp(17px,2.8cqw,20px)}}
   @container (max-width:620px){.tools button{min-width:38px}nav a{min-width:56px;font-size:11px}}
 }
+.share-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.share-actions #share-card{padding-inline:clamp(12px,4vw,20px)}
 #view-rank,.my-place{
   display:flex;align-items:center;width:100%;padding:0 14px;min-height:46px;gap:9px;border-radius:12px;
   font-size:14px;font-weight:670;background:#fff0b9;border:1px solid #ebd391;color:var(--ink)
