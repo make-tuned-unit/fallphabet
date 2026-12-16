@@ -4,6 +4,18 @@ const E = require('../engine.js');
 const C = require('../cascade/rules.js');
 const dictionary = new Set(require('../assets/words.js').split(/\s+/));
 
+test('the color key and corner values agree with scoring for every tile', () => {
+  const groups = {gold:'AEIOU', mint:'LNSTR', blue:'BCDGMP', lilac:'FHKVWY', coral:'JQXZ'};
+  assert.equal(Object.values(groups).join('').split('').sort().join(''), C.AZ);
+  for (const [color, letters] of Object.entries(groups)) {
+    for (const c of letters) {
+      assert.equal(C.tileColor(c), color);
+      assert.equal(C.tileValue(c), E.wordScore(C.spell([c],[0])));
+    }
+  }
+  assert.equal(C.tileValue('Q'), 11);
+});
+
 test('a touch in a gutter goes to the nearest tile and never wraps at the edge', () => {
   assert.equal(C.cellAt(.99, .5), 0);
   assert.equal(C.cellAt(1.01, .5), 1);
@@ -34,7 +46,14 @@ test('365 shared puzzles each open with a real chain and deliver two complete al
     assert.equal(p.rain.length, 75);
     for (const letter of C.AZ) assert.ok(p.rain.filter(c => c === letter).length >= 2);
     const g = C.create(date);
+    const before = structuredClone(g);
+    const preview = C.preview(g, p, p.demo, dictionary);
+    assert.deepEqual(g, before);
+    assert.equal(C.preview(g, p, p.demo.slice(0,2), dictionary), null);
     const chain = C.play(g, p, p.demo, dictionary);
+    assert.equal(preview.word, p.second);
+    assert.equal(preview.word, chain[1].words.at(-1));
+    assert.deepEqual(preview.sources, [p.demo[0] - 5, p.demo[1] - 5]);
     assert.equal(chain[0].words[0], p.first);
     assert.ok(chain[1].words.includes(p.second), date + ' ' + p.second);
     assert.equal(chain[1].multiplier, 2);
@@ -106,9 +125,9 @@ test('the last new letter pays for time exactly once, even on a cascade', () => 
 test('a challenge shares the progress grid without revealing words or the supply', () => {
   const seed = '2026-12-16', p = C.puzzle(seed), g = C.create(seed);
   C.play(g,p,p.demo,dictionary);
-  const text = C.share(g,'A–Z #525','https://example.org/cascade/');
+  const text = C.share(g,'A–Z #525','https://fallphabet.com/');
   assert.equal([...text].filter(c=>c==='🟩').length,g.collected.length);
   assert.equal([...text].filter(c=>c==='⬜').length,26-g.collected.length);
   assert.ok(!text.includes(p.first) && !text.includes(p.second));
-  assert.ok(text.endsWith('https://example.org/cascade/'));
+  assert.ok(text.endsWith('https://fallphabet.com/'));
 });

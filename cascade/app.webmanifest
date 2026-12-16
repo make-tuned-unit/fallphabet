@@ -1,8 +1,9 @@
 {
-  "name": "Fallphabet A–Z",
+  "name": "Fallphabet",
   "short_name": "Fallphabet",
-  "start_url": "./",
-  "scope": "./",
+  "id": "/cascade/",
+  "start_url": "../",
+  "scope": "../",
   "display": "standalone",
   "background_color": "#fcfbf8",
   "theme_color": "#fcfbf8",

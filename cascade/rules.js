@@ -2,7 +2,7 @@
 // separate, reproducible supply in each column, never from the clock.
 const Cascade = (() => {
   'use strict';
-  const { wordScore, adjacent, shuffle } = typeof module === 'undefined' ? Fallphabet : require('../engine.js');
+  const { points, wordScore, adjacent, shuffle } = typeof module === 'undefined' ? Fallphabet : require('../engine.js');
   const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const SIZE = 5, LIMIT = 90000, INTERVAL = 1200;
   const common = 'AAAAAEEEEEEIIIIOOOOUUUBBCCDDFGGHHLLLMMNNNNPPRRRRSSSSTTTTVWWYY';
@@ -24,6 +24,12 @@ const Cascade = (() => {
   }
 
   const glyph = code => code === 'Q' ? 'QU' : code;
+  const tileValue = code => code === 'Q' ? points.Q + points.U : points[code];
+  function tileColor(code) {
+    if ('AEIOU'.includes(code)) return 'gold';
+    const value = tileValue(code);
+    return value === 1 ? 'mint' : value <= 3 ? 'blue' : value <= 5 ? 'lilac' : 'coral';
+  }
   const spell = (board, path) => path.map(i => glyph(board[i])).join('');
   const count = ms => Math.floor(Math.min(LIMIT, ms) / INTERVAL);
 
@@ -141,6 +147,24 @@ const Cascade = (() => {
     }
   }
 
+  function refill(board, cleared, seed, used) {
+    return collapse(board, cleared, col => {
+      const rand = random(seed + '/' + col + '/' + used[col]++);
+      return common[Math.floor(rand() * common.length)];
+    });
+  }
+
+  // Preview the lowest automatic word without consuming any of the supply.
+  // That row always contains the guided pair, even on a multi-row clear.
+  function preview(game, puzzle, path, dict) {
+    if (game.done || game.elapsed >= LIMIT || !legal(game.board, path, dict)) return null;
+    const fall = refill(game.board, path, puzzle.seed, game.used.slice());
+    const across = matches(fall, dict).at(-1);
+    if (!across) return null;
+    const moving = across.filter(i => fall.from[i] >= 0 && fall.from[i] !== i);
+    return { word:spell(fall.board, across), sources:moving.map(i => fall.from[i]) };
+  }
+
   // Resolve atomically. A reload mid-animation restores the fully scored move.
   function play(game, puzzle, path, dict) {
     if (game.done || game.elapsed >= LIMIT || !legal(game.board, path, dict)) return [];
@@ -156,10 +180,7 @@ const Cascade = (() => {
       game.words += words.length;
       game.chain = Math.max(level, game.chain);
       for (const w of words) if (w.length > game.longest.length) game.longest = w;
-      const fall = collapse(game.board, paths.flat(), col => {
-        const rand = random(puzzle.seed + '/' + col + '/' + game.used[col]++);
-        return common[Math.floor(rand() * common.length)];
-      });
+      const fall = refill(game.board, paths.flat(), puzzle.seed, game.used);
       game.board = fall.board;
       frames.push({ ...fall, paths, words, points, multiplier, score:game.score, collected:game.collected });
       paths = matches(fall, dict);
@@ -191,6 +212,6 @@ const Cascade = (() => {
       game.score + ' pts · ' + game.words + ' words · ' + game.chain + '× best chain', url].join('\n');
   }
 
-  return {AZ,SIZE,LIMIT,INTERVAL,cellAt,traceTiles,puzzle,create,legal,spell,collapse,matches,finish,play,rain,share};
+  return {AZ,SIZE,LIMIT,INTERVAL,tileValue,tileColor,cellAt,traceTiles,puzzle,create,legal,spell,collapse,matches,preview,finish,play,rain,share};
 })();
 if (typeof module !== 'undefined') module.exports = Cascade;

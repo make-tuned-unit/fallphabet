@@ -84,6 +84,7 @@ main{width:var(--side);margin:clamp(16px,3.7svh,40px) auto 0;user-select:none;-w
 #word b,#status b{font-weight:790;letter-spacing:.01em;overflow-wrap:anywhere}
 /* Keep the most recent letters in view even on an unusually long drag. */
 #word b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
+#word .formed{direction:ltr}
 #word.long b{font-size:clamp(13px,.041 * var(--side),18px)}
 .points{border-radius:20px;background:var(--mint);font-size:clamp(13px,.038 * var(--side),16px);line-height:1.7;padding:0 .72em;font-weight:720;white-space:nowrap}
 .points.chain{background:var(--gold)}
@@ -123,6 +124,49 @@ dialog .btn{width:100%;min-height:46px;text-decoration:none}
 .totals b{display:block;color:var(--ink);font-size:21px;margin-bottom:3px}
 textarea{width:100%;min-height:90px;font-size:16px}
 
+/* Use the preview strip for the opening move until the rain starts. */
+.ready #word{font-size:clamp(13px,.042 * var(--side),19px);gap:7px;font-weight:560}
+.ready #word svg{width:1.28em;height:1.28em}
+.ready #word .points{padding:0 .55em}
+.ready #status,.mini-key{display:none}
+.ready #actions{flex-wrap:wrap;gap:0}
+#actions #key{flex-basis:100%;height:clamp(44px,6.9svh,72px);border:0;gap:7px}
+#actions #key svg,.color-hint svg{width:17px;height:17px;color:var(--muted)}
+.legend{display:flex;align-items:center;justify-content:center;gap:4px}
+.legend span{
+  background:var(--chip);border-radius:6px;padding:.42em .6em;white-space:nowrap;
+  font-size:clamp(11px,.034 * var(--side),14px);line-height:1.12;letter-spacing:-.015em;font-weight:680;
+}
+.legend span:last-child{background:white;box-shadow:inset 0 0 0 1.5px #babbb3}
+.color-hint{height:100%;font-size:clamp(12px,.037 * var(--side),16px);font-weight:560}
+.color-hint i{width:1.13em;height:1.13em;border-radius:4px;border:1.5px solid #babbb3;background:white;margin-left:.4em}
+.color-hint i:first-child{margin:0;border-color:var(--ink);background:linear-gradient(135deg,var(--mint) 35%,var(--gold) 35% 65%,var(--lilac) 65%)}
+.tile.cascade{background:var(--gold);box-shadow:0 3px 0 var(--ink),inset 0 0 0 3px white;z-index:2}
+.tile.will-drop:after{
+  content:'↓';position:absolute;top:-5%;left:-5%;display:grid;place-items:center;width:32%;min-width:16px;
+  aspect-ratio:1;border-radius:50%;font-size:max(12px,.43em);font-weight:850;line-height:1;
+  color:var(--ink);background:var(--gold);border:1.5px solid var(--ink);
+}
+.guide h3{text-align:left;font-size:16px;margin:18px 0 10px}
+.guide .legend{justify-content:space-between;gap:3px}
+.guide .legend span{font-size:clamp(11px,3.2cqw,14px);padding:.48em .65em;flex:1}
+.guide p{margin:10px auto 14px;line-height:1.42}
+.example{
+  display:grid;grid-template-columns:1fr 11% 1fr;align-items:center;row-gap:10px;
+  padding:12px 10px 9px;background:#efeee9;border-radius:13px;font-weight:700;font-size:14px;
+}
+.example .before,.example .after{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;position:relative;isolation:isolate}
+.example .after{align-self:end}
+.example .after:before{content:'Automatic clear';font-size:12px;line-height:1.1;position:absolute;width:100%;bottom:calc(100% + 10px);color:var(--green)}
+.example b{
+  display:grid;place-items:center;aspect-ratio:1;font-size:clamp(13px,4.4cqw,18px);
+  border:1.5px solid var(--ink);border-radius:19%;box-shadow:0 2px var(--ink);background:var(--face)
+}
+.example b.dark{background:var(--ink);color:white}
+.example .before svg{position:absolute;width:100%;height:100%;z-index:-1;stroke-width:21px}
+.example .across{font-size:21px;align-self:end;padding-bottom:4px}
+.example span:last-child{grid-column:3;color:var(--green)}
+
 /* Size the play area against the space left after browser chrome and safe areas. */
 body{height:100svh;container-type:size}
 @container (max-height:620px) or (max-width:345px){
@@ -158,7 +202,13 @@ body{height:100svh;container-type:size}
   #alphabet{margin-top:9px}
 }
 @container (max-height:620px) and (orientation:portrait){
-  /* The ready prompt shares a line with the next drops on shorter phones. */
+  /* On short phones the color guide shares the action row. */
+  .ready #actions{flex-wrap:nowrap;gap:8px}
+  #actions #key{flex-basis:62px;height:44px;border:1px solid var(--line)}
+  #key .legend,#key svg{display:none}
+  .mini-key{display:grid;justify-items:center;gap:3px;font-size:11px}
+  .mini-key:before{content:'';width:34px;height:7px;border-radius:3px;background:linear-gradient(to right,var(--gold) 20%,var(--mint) 20% 40%,var(--blue) 40% 60%,var(--lilac) 60% 80%,var(--coral) 80%)}
+  .ready #actions #play{font-size:clamp(12px,.046 * var(--side),14px);gap:4px}
   main{
     --side:min(100cqw - 30px,max(236px,(100cqh - 172px) * .78));
     --ribbon-height:34px;margin-top:8px;
@@ -205,6 +255,10 @@ body{height:100svh;container-type:size}
   #actions{grid-area:actions}
   #actions button{height:44px;gap:4px;font-size:14px}
   #pause{width:44px}
+  .ready #actions{grid-row:4 / 6;align-self:center}
+  #actions #key{height:clamp(48px,18cqh,80px)}
+  #key .legend{gap:3px}
+  #key .legend span{padding:.42em .49em}
   .stat label{font-size:clamp(8px,1.2cqw,11px)}
   .stat b{font-size:clamp(16px,2.5cqw,24px)}
   .letter{font-size:clamp(11px,1.9cqw,16px)}
@@ -216,7 +270,10 @@ body{height:100svh;container-type:size}
   .result-count{font-size:42px;margin-top:10px}
   .totals{padding:10px 0;margin:11px 0}
   .links{margin-top:5px}
-  .links a{font-size:13px}
+  .links a,.links button{font-size:13px}
+  .guide .legend span{padding:.45em .4em}
+  .example{font-size:12px;row-gap:8px}
+  .example .after:before{font-size:10px}
 }
 @container (max-height:475px) and (orientation:landscape){
   dialog:has(.result-progress){width:min(100cqw - 24px,620px);padding-block:12px}

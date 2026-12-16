@@ -2,116 +2,89 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#fcfbf8">
-  <title>Fallphabet · Daily Word Puzzle</title>
-  <meta name="description" content="Catch falling letters. Build five words in 30 seconds each. Can you score in both directions?">
-  <meta property="og:title" content="Fallphabet · Can you score both ways?">
-  <meta property="og:description" content="Five rows, 30 seconds each. Catch falling letters and line up vertical words for a bonus.">
-  <meta property="og:image" content="https://fallphabet.com/assets/share.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Fallphabet">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Fallphabet · The Daily A–Z Word Game</title>
+  <meta name="description" content="Can you catch all 26 letters in 90 seconds? Swipe words, set off cascades and challenge friends on the same falling board each day.">
+  <link rel="canonical" href="https://fallphabet.com/">
+  <meta property="og:title" content="Fallphabet · Can you catch all 26?">
+  <meta property="og:description" content="90 seconds. 26 letters. Swipe words and score cascades on the same Daily puzzle as your friends.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://fallphabet.com/">
+  <meta property="og:image" content="https://fallphabet.com/assets/share-az.png">
+  <meta property="og:image:alt" content="Fallphabet. Catch all 26 letters in 90 seconds.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" type="image/svg+xml" href="assets/mark.svg">
-  <link rel="stylesheet" href="game.css">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="apple-touch-icon" href="cascade/icon.png">
+  <link rel="manifest" href="cascade/app.webmanifest">
+  <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="cascade/style.css?v=az2">
   <script defer src="assets/words.js"></script>
   <script defer src="engine.js"></script>
-  <script defer src="scorecard.js"></script>
-  <script defer src="supabase-config.js"></script>
-  <script defer src="game.js"></script>
+  <script defer src="cascade/rules.js?v=az2"></script>
+  <script defer src="cascade/play.js?v=az2"></script>
 </head>
 <body>
-  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="calendar" viewBox="0 0 24 24">
-      <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4M16.5 3v4M3 10h18m-13 5 2.6 2.5L16 13"/>
-    </symbol>
-    <symbol id="controller" viewBox="0 0 24 24">
-      <path d="M7 5h10c2.8 0 3.6 3 4.5 7.5 1.5 8-1.6 8-5.4 3.7H7.9c-3.8 4.3-6.9 4.3-5.4-3.7C3.4 8 4.2 5 7 5Z"/><path d="M6 11h4m-2-2v4m7-1h.1M18 10h.1"/>
-    </symbol>
-    <symbol id="chart" viewBox="0 0 24 24">
-      <g fill="currentColor" stroke="none"><rect x="2" y="11" width="5" height="10" rx="1.5"/><rect x="9.5" y="3" width="5" height="18" rx="1.5"/><rect x="17" y="7" width="5" height="14" rx="1.5"/></g>
-    </symbol>
-    <symbol id="help" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="10"/><path d="M9 9c0-4 6-4 6-.4 0 2.3-3 2.4-3 4.5"/><circle cx="12" cy="17" r="1.3" fill="currentColor" stroke="none"/>
-    </symbol>
-    <symbol id="sound" viewBox="0 0 24 24">
-      <path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3Z"/><path d="M16 8.3a6 6 0 0 1 0 7.4M19 5a10.5 10.5 0 0 1 0 14"/>
-    </symbol>
-    <symbol id="mute" viewBox="0 0 24 24">
-      <path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3Z"/><path d="m16 10 5 5m-5 0 5-5"/>
-    </symbol>
-    <symbol id="locked" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke-width="2.6"/></symbol>
-    <symbol id="down" viewBox="0 0 24 24"><path d="M12 4v15m-6-6 6 6 6-6" stroke-width="2.4"/></symbol>
-    <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4m0 1c5-5 9 3 15-1v10c-6 4-10-4-15 1z"/></symbol>
-    <symbol id="star" viewBox="0 0 24 24"><path fill="currentColor" d="m12 2 3 6.6 7.2.8-5.4 5 1.5 7.1-6.3-3.7-6.3 3.7 1.5-7.1-5.4-5 7.2-.8z"/></symbol>
-    <symbol id="play" viewBox="0 0 24 24"><path d="M7 4 19 12 7 20Z" fill="currentColor"/></symbol>
-    <symbol id="pause" viewBox="0 0 24 24">
-      <path stroke-width="3.5" d="M8 5v14m8-14v14"/>
-    </symbol>
-    <symbol id="undo" viewBox="0 0 24 24"><path d="M4 10h11.5a5 5 0 0 1 0 10h-5M9 4l-6 6 6 6" stroke-width="2.9"/></symbol>
-    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5.5 5.5L20 6.5" stroke-width="3.5"/></symbol>
-    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke-width="3"/></symbol>
-    <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M5 12H4v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7h-1"/></symbol>
-    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8.4"/><path d="M10 2h4m-2 0v3m0 4v5l2 1M20 5l-2 2"/></symbol>
-    <symbol id="enter" viewBox="0 0 24 24"><path d="M20 5v10H4m5-5-5 5 5 5"/></symbol>
-    <symbol id="bonus" viewBox="0 0 24 24"><path d="M3 6h16m-3-3 3 3-3 3M7 3v17m-4-4 4 4 4-4" stroke-width="2.3"/></symbol>
-    <symbol id="hand" viewBox="0 0 24 24"><path d="M9 14V6a1.6 1.6 0 1 1 3.2 0v5c0-2.2 3.2-2.2 3.2 0v1c0-2.1 3.1-2.1 3.1 0v1c0-2 3-2 3 .3v2.5c0 3-1.8 6.2-5.5 6.2h-2c-2.5 0-4.3-1.5-5.4-3L5 14.6q-1.1-2.1.8-2.6c.8-.3 2.5 1.3 3.2 2ZM5.2 7a5.5 5.5 0 0 1 11-1" stroke-width="1.8"/></symbol>
+  <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h5l5-4v14l-5-4H3Z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h5l5-4v14l-5-4H3Z" fill="currentColor"/><path d="m17 10 4 4m0-4-4 4"/></symbol>
+    <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2.3c-1.6 1.2-2 1.1-2 3M12 17.5v.1"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></symbol>
+    <symbol id="triangle" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8z"/></symbol>
+    <symbol id="bars" viewBox="0 0 24 24"><path stroke-width="3.5" d="M8 5v14m8-14v14"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12m0-12L6 18"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.5"/><path d="M12 8v5l3 2M9 1.5h6"/></symbol>
+    <symbol id="hand" viewBox="0 0 24 24"><path d="M9 14V6a1.6 1.6 0 1 1 3.2 0v5c0-2.2 3.2-2.2 3.2 0v1c0-2.1 3.1-2.1 3.1 0v1c0-2 3-2 3 .3v2.5c0 3-1.8 6.2-5.8 6.2-4.3 0-5-1.1-7.5-4.5l-2-2.8c-1.1-2.1.8-3.4 2.5-2.1L9 14M5 7A5.6 5.6 0 0 1 16 6" stroke-width="1.8"/></symbol>
+    <symbol id="again" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 2 8"/></symbol>
+    <symbol id="share-icon" viewBox="0 0 24 24"><path d="M12 14V3m-5 5 5-5 5 5M5 11H3v8q0 2 2 2h14q2 0 2-2v-8h-2"/></symbol>
   </svg>
   <header>
-    <div class="masthead">
+    <div class="bar">
       <h1><img src="assets/mark.svg" alt="">Fallphabet</h1>
-      <nav aria-label="Game mode">
-        <button id="daily" aria-pressed="true"><svg><use href="#calendar"/></svg>Daily</button>
-        <button id="arcade" aria-pressed="false"><svg><use href="#controller"/></svg>Arcade</button>
-      </nav>
+      <nav aria-label="Alphabet game"><a id="daily" href="./">Daily</a><a id="practice" href="?practice=1">Practice</a></nav>
       <div class="tools">
-        <button id="audio" title="Mute sound" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
-        <button id="stats" title="Your stats" aria-label="Your stats"><svg><use href="#chart"/></svg></button>
-        <button id="rules" aria-label="How to play"><svg><use href="#help"/></svg><span>How to play</span></button>
+        <button id="audio" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
+        <button id="help" aria-label="How to play" aria-haspopup="dialog"><svg><use href="#question"/></svg><span>How to play</span></button>
       </div>
     </div>
   </header>
-  <main class="daily">
-    <div class="summary">
-      <div class="edition"><h2 id="title">Daily Puzzle</h2><p id="edition"></p></div>
-      <div class="hud">
-        <div><span>Score</span><strong id="score">0</strong></div>
-        <div><span id="row-label">Row</span><strong id="row">1<small>/5</small></strong></div>
-        <div><span>Time</span><strong class="timer"><svg><use href="#clock"/></svg><span id="time">0:30</span></strong></div>
+  <main>
+    <section class="summary" aria-label="Game progress">
+      <div class="edition"><h2 id="title">Daily Puzzle</h2><p id="date"></p></div>
+      <div class="stat"><label for="count">Letters</label><div><b id="count">0</b><small>/26</small></div></div>
+      <div class="stat"><label for="points">Score</label><b id="points">0</b></div>
+      <div class="stat time"><label for="clockface">Time</label><b id="timer"><svg><use href="#clock"/></svg><span id="clockface">1:30</span></b></div>
+    </section>
+    <div id="alphabet" aria-label="Your alphabet"></div>
+    <section class="field" aria-label="Falling letters">
+      <div id="ribbon">
+        <div id="queue" aria-hidden="true"></div>
+        <div id="word" role="status" hidden></div>
       </div>
-    </div>
-    <section class="game" aria-label="Fallphabet game">
-      <div id="field" aria-label="Falling letters">
-        <div class="lanes" aria-hidden="true"></div>
-        <div id="drops"></div>
-        <div id="recap" hidden>
-          <img src="assets/mark.svg" alt="">
-          <h2 id="recap-title"></h2>
-          <span id="recap-detail"></span>
-          <button class="btn" id="again">Play Arcade</button>
-        </div>
-      </div>
-      <div id="status" role="status"><svg><use href="#hand"/></svg><span id="message">Tap a letter to start</span></div>
-      <div id="board">
-        <div id="grid" aria-label="Word rows"></div>
-        <div id="columns" role="group" aria-label="Tap a column to lock or release a letter"></div>
-      </div>
-      <div class="actions">
-        <button id="pause-btn" title="Pause game" aria-label="Pause game"><svg><use href="#pause"/></svg></button>
-        <button id="undo-btn" title="Undo last letter"><svg><use href="#undo"/></svg>Undo</button>
-        <button id="lock" class="primary"><span id="lock-text">Lock word</span><svg><use href="#enter"/></svg></button>
+      <div id="board" role="group" aria-label="Connect touching letters to spell words">
+        <svg id="lines" viewBox="0 0 500 500" aria-hidden="true">
+          <polyline id="path"/><polyline id="guide"/>
+        </svg>
+        <div id="pieces"></div>
       </div>
     </section>
-    <div class="tip"><svg><use href="#bonus"/></svg><span id="tip"></span></div>
-    <div id="goal">
-      <span><svg><use href="#flag"/></svg><b id="goal-label"></b></span>
-      <div class="track" aria-hidden="true"><i id="projected"></i><i id="earned"></i></div>
-      <strong id="remaining"></strong>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="actions">
+      <button id="key" aria-label="Tile colors and cascades" aria-haspopup="dialog" hidden></button>
+      <button id="pause" aria-label="Pause"><svg><use href="#bars"/></svg></button>
+      <button id="undo" aria-label="Undo last letter"><svg><use href="#again"/></svg>Undo</button>
+      <button id="play" class="primary">Start round</button>
     </div>
+    <p class="foot" id="tip">Collect <strong>all 26 letters</strong> in 90 seconds.</p>
   </main>
-  <dialog id="panel" aria-labelledby="panel-title">
-    <button class="close" aria-label="Close"><svg><use href="#cross"/></svg></button>
-    <div id="content"></div>
+  <dialog id="modal" aria-labelledby="modal-title">
+    <button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+    <h2 id="modal-title" tabindex="-1"></h2>
+    <div id="contents"></div>
   </dialog>
-  <noscript>Turn on JavaScript to play Fallphabet.</noscript>
+  <noscript>Enable JavaScript to play.</noscript>
 </body>
 </html>
