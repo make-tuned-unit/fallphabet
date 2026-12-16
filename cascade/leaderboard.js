@@ -1,14 +1,14 @@
 'use strict';
 // Share a nickname and a verified Daily result only after the player joins.
-function createLeaderboard({game, date, practice, read, write, open, results, art}) {
+function createLeaderboard({game, date, live, read, write, open, results, art}) {
   const $ = id => document.getElementById(id);
   const E = Fallphabet, R = Records;
   const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
   const profileKey = 'fallphabet-az-player-v1', historyKey = 'fallphabet-az-stats-v1';
   const profile = read(profileKey) || {player:token()};
-  const today = () => E.dayKey();
-  const daily = () => !practice && today() === date;
-  const complete = () => daily() && game.done;
+  // A round that runs past midnight still belongs to the day it started.
+  const today = () => live ? date : E.localDay();
+  const complete = () => live && game.done;
   const eligible = () => complete() && game.moves?.length > 0;
   const saved = () => read(historyKey) || [];
   const esc = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
@@ -145,7 +145,7 @@ function createLeaderboard({game, date, practice, read, write, open, results, ar
   }
 
   function stamp(total) {
-    const delta = Math.ceil((Date.parse(today()) + E.DAY_MS - Date.now()) / 60000);
+    const delta = Math.max(0, Math.ceil((E.dayEnd(today()) - Date.now()) / 60000));
     return '<div class="board-stamp"><span>#' + E.dayNumber(today()) + ' · ' + total + (total === 1 ? ' player' : ' players') +
       '</span><button data-board="refresh" aria-label="Refresh rankings">Resets in ' +
       Math.floor(delta/60) + 'h ' + delta%60 + 'm ' + art('again') + '</button></div>';
@@ -257,7 +257,7 @@ function createLeaderboard({game, date, practice, read, write, open, results, ar
       Object.entries(title).map(([key,name]) => '<button data-tab="' + key + '">' + name + '</button>').join('') +
       '</div><div id="board-message" role="status"></div><div id="board-pane"></div>' +
       (complete() ? '<button class="board-back" data-board="back">Back to results</button>' :
-        !daily() ? '<a class="board-back" href="./">Play today’s Daily</a>' : '') + '</div>');
+        !live ? '<a class="board-back" href="./">Play today’s Daily</a>' : '') + '</div>');
     $('standings').onsubmit = join;
     $('standings').onclick = e => {
       const button = e.target.closest('button');

@@ -43,7 +43,8 @@ test('365 shared puzzles each open with a real chain and deliver two complete al
     assert.deepEqual(C.puzzle(date), p);
     assert.equal(p.board.length, 25);
     assert.equal(p.board.join('').length, 25);
-    assert.equal(p.rain.length, 75);
+    assert.equal(p.interval, date < '2026-12-17' ? 1200 : 1500);
+    assert.equal(p.rain.length, C.LIMIT / p.interval);
     for (const letter of C.AZ) assert.ok(p.rain.filter(c => c === letter).length >= 2);
     const g = C.create(date);
     const before = structuredClone(g);
@@ -101,6 +102,37 @@ test('falling letters follow the same clock even after a clear or many skipped f
   assert.deepEqual(a.board,b.board);
   assert.equal(a.drops,p.rain.length);
   assert.equal(C.rain(a,p),null);
+});
+
+test('hints only offer familiar words, pay exactly what they promise and change nothing', () => {
+  const words = require('../cascade/hints.js'), approved = new Set(words);
+  assert.equal(approved.size, words.length);
+  for (const word of words) assert.ok(dictionary.has(word), word);
+  let found = 0, boards = 0;
+  for (let n = 0; n < 12; n++) {
+    const seed = E.dayKey(Date.UTC(2026, 11, 17 + n)), p = C.puzzle(seed), g = C.create(seed);
+    C.play(g,p,p.demo,dictionary);
+    for (let ms = p.interval; ms < 60000; ms += p.interval) {
+      g.elapsed = ms;
+      C.rain(g,p);
+      const before = structuredClone(g), hint = C.hint(g,p,dictionary,approved);
+      assert.deepEqual(g,before);
+      boards++;
+      if (!hint) continue;
+      found++;
+      assert.equal(new Set([...hint.path,...hint.sources]).size, hint.path.length + hint.sources.length);
+      const frames = C.play(before,p,hint.path,dictionary);
+      assert.equal(frames[0].words[0],hint.word);
+      assert.equal(C.spell(g.board,hint.joins),hint.across);
+      assert.equal(frames[0].points,hint.alone);
+      assert.ok(frames[1].words.includes(hint.across));
+      assert.ok(frames.every(f => f.words.every(w => approved.has(w))));
+      assert.equal(frames.reduce((sum,f) => sum + f.points,0),hint.total);
+    }
+  }
+  assert.ok(found > boards / 4, found + ' of ' + boards);
+  const g = C.create('2026-12-19');
+  assert.equal(C.hint(g,C.puzzle('2026-12-19'),dictionary,new Set()),null);
 });
 
 test('the last new letter pays for time exactly once, even on a cascade', () => {

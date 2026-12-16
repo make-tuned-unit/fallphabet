@@ -4,7 +4,11 @@ const Cascade = (() => {
   'use strict';
   const { points, wordScore, adjacent, shuffle } = typeof module === 'undefined' ? Fallphabet : require('../engine.js');
   const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const SIZE = 5, LIMIT = 90000, INTERVAL = 1200;
+  const SIZE = 5, LIMIT = 90000;
+  // Posted rounds are replayed at the pace they were played, so a new pace has
+  // to start on a date nobody has played. Practice seeds sort after every date.
+  // Each supply still delivers two whole alphabets within the round.
+  const pace = seed => seed < '2026-12-17' ? {interval:1200, vowels:'AEIOUAE'} : {interval:1500, vowels:'AEIO'};
   const common = 'AAAAAEEEEEEIIIIOOOOUUUBBCCDDFGGHHLLLMMNNNNPPRRRRSSSSTTTTVWWYY';
   const openers = [
     'DOG CATS', 'SUN MOON', 'CAT MICE', 'ANT HILL', 'ICE COLD', 'HAT HEAD',
@@ -31,7 +35,7 @@ const Cascade = (() => {
     return value === 1 ? 'mint' : value <= 3 ? 'blue' : value <= 5 ? 'lilac' : 'coral';
   }
   const spell = (board, path) => path.map(i => glyph(board[i])).join('');
-  const count = ms => Math.floor(Math.min(LIMIT, ms) / INTERVAL);
+  const count = (ms, interval) => Math.floor(Math.min(LIMIT, ms) / interval);
 
   // Coordinates are in tiles. Accept the whole cell (including gutters)
   // for an initial touch, but ignore clipped corners while tracing diagonals.
@@ -71,9 +75,10 @@ const Cascade = (() => {
     const extras = shuffle([...'AEIOURSTLN', ...shuffle([...'JQZKVWY'], rand).slice(0, 3),
       ...shuffle([...common], rand).slice(0, 4)], rand);
     for (let i = 0; i < board.length; i++) if (!board[i]) board[i] = extras.pop();
+    const {interval, vowels} = pace(seed), total = count(LIMIT, interval);
     const rain = [];
-    while (rain.length < count(LIMIT)) {
-      const bag = shuffle([...(AZ + 'AEIOUAE')], rand);
+    while (rain.length < total) {
+      const bag = shuffle([...(AZ + vowels)], rand);
       // Seed one easy Qu opportunity in the first pass. Three consecutive
       // arrivals share the top row until the next pass through that column.
       if (!rain.length) {
@@ -86,7 +91,7 @@ const Cascade = (() => {
       }
       rain.push(...bag);
     }
-    return { seed, board, demo, first, second, rain: rain.slice(0, count(LIMIT)) };
+    return { seed, board, demo, first, second, interval, rain: rain.slice(0, total) };
   }
 
   function create(seed) {
@@ -190,10 +195,43 @@ const Cascade = (() => {
     return frames;
   }
 
+  // Find the best-paying cascade a short swipe can set off right now. Every
+  // letter must already be on the board, and every word cleared along the way
+  // must be an approved one, so the player can see why it works.
+  function hint(game, puzzle, dict, approved) {
+    let best = null;
+    const consider = path => {
+      const word = spell(game.board, path);
+      if (!approved.has(word) || !dict.has(word)) return;
+      const fall = refill(game.board, path, puzzle.seed, game.used.slice());
+      const across = matches(fall, dict).at(-1);
+      if (!across || across.some(i => fall.from[i] < 0)) return;
+      const frames = play({...game, used:game.used.slice(), moves:[]}, puzzle, path, dict);
+      if (!frames.length || frames.some(frame => frame.words.some(w => !approved.has(w)))) return;
+      const total = frames.reduce((sum, frame) => sum + frame.points, 0);
+      if (best && (total < best.total || total === best.total && path.length >= best.path.length)) return;
+      best = { path:path.slice(), word, alone:frames[0].points, total, across:spell(fall.board, across),
+        joins:across.map(i => fall.from[i]), sources:across.filter(i => fall.from[i] !== i).map(i => fall.from[i]) };
+    };
+    const extend = path => {
+      if (path.length >= 3) consider(path);
+      if (path.length === 4) return;
+      for (let i = 0; i < game.board.length; i++) {
+        if (path.length && (path.includes(i) || !adjacent(i, path[path.length - 1]))) continue;
+        path.push(i);
+        extend(path);
+        path.pop();
+      }
+    };
+    extend([]);
+    return best;
+  }
+
   function rain(game, puzzle) {
-    if (game.drops >= count(game.elapsed)) return null;
+    const due = count(game.elapsed, puzzle.interval);
+    if (game.drops >= due) return null;
     const board = game.board.slice(), from = board.map((_, i) => i);
-    while (game.drops < count(game.elapsed)) {
+    while (game.drops < due) {
       const column = game.drops % SIZE;
       for (let i = 20 + column; i >= SIZE; i -= SIZE) {
         board[i] = board[i - SIZE];
@@ -218,6 +256,6 @@ const Cascade = (() => {
       game.score + ' pts · ' + game.words + ' words · ' + game.chain + '× best chain', placement, url].filter(Boolean).join('\n');
   }
 
-  return {AZ,SIZE,LIMIT,INTERVAL,tileValue,tileColor,cellAt,traceTiles,puzzle,create,legal,spell,collapse,matches,preview,finish,play,rain,share};
+  return {AZ,SIZE,LIMIT,tileValue,tileColor,cellAt,traceTiles,puzzle,create,legal,spell,collapse,matches,preview,hint,finish,play,rain,share};
 })();
 if (typeof module !== 'undefined') module.exports = Cascade;

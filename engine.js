@@ -41,6 +41,15 @@ const Fallphabet = (() => {
 
   const dayNumber = date => 1 + Math.round((Date.parse(date) - Date.UTC(2025, 6, 10)) / DAY_MS);
   const dayKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+  // A new Daily arrives at the player's own midnight. Date keys stay in UTC for
+  // arithmetic, so clock changes can't shift a streak or a puzzle number.
+  const localDay = (now = new Date()) => dayKey(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const dayEnd = date => {
+    const [year, month, day] = date.split('-').map(Number);
+    return new Date(year, month - 1, day + 1).getTime();
+  };
+  // Somewhere between UTC+14 and UTC-12, each of these is today.
+  const liveDays = (now = Date.now()) => [...new Set([-12, 0, 14].map(hours => dayKey(now + hours * 3600000)))];
   const dailySquare = date => squares[Math.abs(dayNumber(date)) % squares.length];
   // Turns start at the bottom. Board positions and down words read from the top.
   const landingRow = turn => SIZE - 1 - turn;
@@ -252,7 +261,7 @@ const Fallphabet = (() => {
       + lines.join('\n') + '\n' + detail + '\n' + url;
   }
 
-  return { SIZE, ROW_MS, DAY_MS, points, dayKey, dayNumber, dailySquare, dailyStream, landingRow, wordScore,
+  return { SIZE, ROW_MS, DAY_MS, points, dayKey, localDay, dayEnd, liveDays, dayNumber, dailySquare, dailyStream, landingRow, wordScore,
     fallingTile, placement, letterAt, timeBonus, totals, settleRow, verticals, downGains, isVertical, adjacent, streak, resultPattern, encodePattern, decodePattern, shareText, shuffle };
 })();
 if (typeof module !== 'undefined') module.exports = Fallphabet;

@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  dailySquare, dayKey, DAY_MS, dailyStream, landingRow, settleRow, wordScore, verticals,
+  dailySquare, dayKey, localDay, dayEnd, liveDays, DAY_MS, dailyStream, landingRow, settleRow, wordScore, verticals,
   shareText, adjacent, streak, placement, fallingTile, ROW_MS, totals, timeBonus,
   encodePattern, decodePattern, resultPattern, downGains
 } = require('../engine.js');
@@ -184,4 +184,28 @@ test('arcade includes diagonals but never wraps an edge or reuses a tile', () =>
   assert.equal(adjacent(7, 13), true);
   assert.equal(adjacent(4, 5), false);
   assert.equal(adjacent(3, 3), false);
+});
+
+test('the Daily changes at local midnight, including across clock changes', () => {
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ['America/Halifax','Pacific/Kiritimati','Etc/GMT+12','Asia/Kolkata','UTC']) {
+      process.env.TZ = tz;
+      for (const [y,m,d] of [[2026,11,16],[2026,11,31],[2027,2,14],[2027,10,7]]) {
+        const date = dayKey(Date.UTC(y,m,d)), next = dayKey(Date.UTC(y,m,d + 1));
+        const midnight = dayEnd(date);
+        assert.equal(localDay(new Date(y,m,d)),date);
+        assert.equal(localDay(new Date(midnight - 1)),date);
+        assert.equal(localDay(new Date(midnight)),next);
+        for (const now of [new Date(y,m,d).getTime(),midnight - 1]) assert.ok(liveDays(now).includes(date));
+      }
+    }
+    process.env.TZ = 'America/Halifax';
+    // 8pm in Halifax is already tomorrow in UTC, but not for the player.
+    assert.equal(localDay(new Date('2026-12-17T00:30Z')),'2026-12-16');
+    assert.equal(dayEnd('2026-12-16'),Date.parse('2026-12-17T04:00Z'));
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });

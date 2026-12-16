@@ -2,14 +2,16 @@
   'use strict';
   const C = Cascade, E = Fallphabet;
   const $ = id => document.getElementById(id);
-  const dictionary = new Set(WORD_LIST.split(/\s+/));
+  const dictionary = new Set(WORD_LIST.split(/\s+/)), approved = new Set(HINT_WORDS);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const params = new URLSearchParams(location.search);
   const practice = params.has('practice');
   const requested = params.get('puzzle');
-  const today = E.dayKey();
-  const date = /^\d{4}-\d\d-\d\d$/.test(requested) && requested >= '2025-07-10' && requested <= today &&
+  const today = E.localDay();
+  // A friend east of here may share a puzzle that's already live for them.
+  const date = /^\d{4}-\d\d-\d\d$/.test(requested) && requested >= '2025-07-10' && requested <= E.liveDays().at(-1) &&
     Number.isFinite(Date.parse(requested)) && requested === E.dayKey(Date.parse(requested)) ? requested : today;
+  const live = !practice && date === today;
   const seed = practice ? 'practice-' + Math.random() : date;
   const puzzle = C.puzzle(seed);
   const key = 'fallphabet-cascade-v1-' + date;
@@ -41,6 +43,9 @@
   const main = document.querySelector('main');
   let pointer = null, lastTick = 0, frame = 0, busy = false, suspended = false, feedback = 0;
   let sound = read('fallphabet-sound') !== false, audio;
+  // Flash a cascade after a quiet spell. Like a swipe, it holds the rain.
+  const HINT_GAP = 15000, HINT_TIME = 3600;
+  let hint = null, lastChain = game.elapsed;
   let focusIndex = 0;
 
   function soundIcon() {
@@ -104,8 +109,8 @@
       if (seconds <= 3 && seconds > 0) chime([320], .08);
       save();
     }
-    if (!pointer && !path.length && !reduced.matches) {
-      const left = Math.max(0, 1 - game.elapsed / C.INTERVAL + game.drops).toFixed(2);
+    if (!pointer && !path.length && !hint && !reduced.matches) {
+      const left = Math.max(0, 1 - game.elapsed / puzzle.interval + game.drops).toFixed(2);
       const bar = $('queue').style;
       if (bar.getPropertyValue('--until') !== left) bar.setProperty('--until', left);
     }
@@ -146,7 +151,7 @@
           { opacity:1, offset:.28 },
           { transform:'translateY(3%) scaleY(.96)', offset:.82 },
           { transform:'none' }
-        ], intro ? 440 : 235, intro ? (i % 5) * 38 + (4 - Math.floor(i / 5)) * 36 : 0);
+        ], intro ? 440 : 300, intro ? (i % 5) * 38 + (4 - Math.floor(i / 5)) * 36 : 0);
       }
     }
     $('guide').setAttribute('points', !game.started ? line(puzzle.demo) : '');
@@ -162,11 +167,14 @@
     $('word').innerHTML = readout;
     $('word').classList.toggle('long', $('word').textContent.length > 13);
     main.classList.toggle('show-prompt', game.done || tone === 'bad');
+    main.classList.toggle('hinting', !!hint && !path.length);
   }
   function prompt() {
     if (game.done) status(game.collected.length === 26 ? 'The whole alphabet!' : 'Time’s up');
     else if (!game.started) status('', '', art('hand') + '<span>Swipe <b>' + puzzle.first +
       '</b> to line up <b>' + puzzle.second + '</b></span><span class="points chain">2×</span>');
+    else if (hint) status('<span><b>' + hint.word + '</b> alone is +' + hint.alone + '. The cascade makes it <b>+' + hint.total + '</b></span>', 'valid',
+      art('bulb') + '<span>Swipe <b>' + hint.word + '</b> to line up <b>' + hint.across + '</b></span><span class="points chain">+' + hint.total + '</span>');
     else if (game.collected.length >= 21) {
       const missing = [...C.AZ].filter(c => !game.collected.includes(c));
       status('Still to catch <span class="missing">' + missing.map(c =>
@@ -175,6 +183,28 @@
     } else if (game.collected.length) {
       status('<button class="color-hint" aria-haspopup="dialog"><i></i>New <i></i>Caught · still playable ' + art('question') + '</button>');
     } else status('Swipe 3 or more touching tiles');
+  }
+  function offerHint() {
+    if (feedback || game.elapsed - lastChain < HINT_GAP || game.elapsed > C.LIMIT - 2 * HINT_TIME) return;
+    hint = C.hint(game, puzzle, dictionary, approved);
+    if (!hint) return;
+    lastChain = hint.until = game.elapsed + HINT_TIME;
+    hint.path.forEach((i, order) => {
+      nodes[i].dataset.order = order + 1;
+      nodes[i].classList.add('suggest');
+      animate(nodes[i], [{transform:'none'},{transform:'scale(1.12)'},{transform:'none'},{transform:'scale(1.12)'},{transform:'none'}], 1100, order * 110);
+    });
+    hint.sources.forEach(i => nodes[i].classList.add('will-drop'));
+    hint.joins.forEach(i => nodes[i].classList.add('joins'));
+    $('guide').setAttribute('points', line(hint.path));
+    chime([659,880], .1);
+    prompt();
+  }
+  function endHint() {
+    if (!hint) return;
+    hint = null;
+    nodes.forEach(n => n.classList.remove('suggest','will-drop','joins'));
+    $('guide').setAttribute('points', '');
   }
   function controls() {
     const valid = C.legal(game.board, path, dictionary);
@@ -189,12 +219,14 @@
     $('pause').disabled = busy;
   }
   function selection() {
+    // Keep the hint marked for as long as the player is following it.
+    if (hint && path.some((i, n) => i !== hint.path[n])) endHint();
     const word = C.spell(game.board, path);
     const valid = C.legal(game.board, path, dictionary);
     const next = valid && C.preview(game, puzzle, path, dictionary);
     nodes.forEach((n, i) => {
       n.classList.toggle('picked', path.includes(i));
-      n.classList.toggle('will-drop', next && next.sources.includes(i));
+      n.classList.toggle('will-drop', !!(next || hint)?.sources.includes(i));
       n.setAttribute('aria-pressed', path.includes(i));
     });
     $('path').setAttribute('points', line(path));
@@ -229,6 +261,7 @@
     stop();
     pointer = null;
     path.length = 0;
+    endHint();
     C.finish(game);
     save();
     queue();
@@ -248,12 +281,14 @@
   function tick(now) {
     if (!advance(now)) return;
     if (!pointer && !path.length) {
-      const fall = C.rain(game, puzzle);
+      if (hint && game.elapsed >= hint.until) { endHint(); prompt(); }
+      const fall = !hint && C.rain(game, puzzle);
       if (fall) {
         paint(fall.board, game.collected, fall.from);
         queue();
         if (game.collected.length >= 21 && !feedback) prompt();
         save();
+        offerHint();
       }
     }
     frame = requestAnimationFrame(tick);
@@ -269,6 +304,8 @@
     let previous = game.collected.length;
     const firstChain = game.chain < 2;
     const frames = C.play(game, puzzle, path, dictionary);
+    endHint();
+    if (frames.length > 1) lastChain = game.elapsed;
     if (!frames.length) {
       path.length = 0;
       selection();
@@ -306,9 +343,9 @@
         });
       }
       // Let players read their first automatic word. The round clock stays stopped.
-      await wait(explain ? (auto ? 1020 : 370) : reduced.matches ? 65 : auto ? 440 : 190);
+      await wait(explain ? (auto ? 1200 : 420) : reduced.matches ? 65 : auto ? 600 : 220);
       paint(step.board, step.collected, step.from);
-      await wait(reduced.matches ? 55 : 246);
+      await wait(reduced.matches ? 55 : 310);
     }
     busy = false;
     progress(game.collected, game.score);
@@ -466,12 +503,18 @@
     $('modal-title').focus({preventScroll:true});
     modal.scrollTop = 0;
   }
+  // A round left over from an earlier day can still be finished.
+  function paused() {
+    open('Paused', '<p>' + game.collected.length + ' of 26 letters · ' + game.score +
+      ' points</p>' + (live && date !== E.localDay() ? '<a class="btn primary" href="./">Play today’s new Daily</a>' +
+      '<div class="links"><button data-close>Finish this round</button></div>' :
+      '<button class="btn primary" data-close>Resume</button>'));
+  }
   function pause() {
     if (busy) { suspended = true; return; }
     if (game.done || !game.started || modal.open || !advance(performance.now())) return;
     suspended = true;
-    open('Paused', '<p>' + game.collected.length + ' of 26 letters · ' + game.score +
-      ' points</p><button class="btn primary" data-close>Resume</button>');
+    paused();
   }
   // Show the same two words and the same bent path as this round's opening.
   function example() {
@@ -496,7 +539,8 @@
     open('How to play', '<div class="guide"><p>Catch <b>all 26 letters in 90 seconds.</b> Swipe through 3 or more touching tiles, even diagonally. Lift to play.</p>' +
       (keyFirst ? tiles + cascade : cascade + tiles) +
       '<details><summary>Timing, points and controls</summary>' +
-      '<p>Everyone gets the same Daily board. A new tile drops every 1.2 seconds. Choosing letters holds the board still. Only automatic clears and pauses stop the clock.</p>' +
+      '<p>Everyone gets the same Daily board. A new one arrives at midnight, your time. A tile drops every ' + puzzle.interval / 1000 + ' seconds. Choosing letters holds the board still. Only automatic clears and pauses stop the clock.</p>' +
+      '<p>If you haven’t set off a cascade for a while, a <b>hint</b> flashes one you can make. Swipe the numbered tiles in order.</p>' +
       '<p>Your A–Z strip turns green as you collect letters. Gold previews a new letter. With five or fewer left, gold outlines show what’s missing.</p>' +
       '<p>Add up the tiles. Four letters earn 3 extra points, five earn 8, then 3 more per letter. Catch all 26 for one point per full second left.</p>' +
       '<p>Trace back to undo. You can also tap tiles and press Play, or drag from the last tap. On a keyboard use the arrows, Space to select, Backspace to undo and Enter to play.</p></details></div>' +
@@ -525,10 +569,10 @@
       '<div class="result-count">' + game.collected.length + '<span>/26</span></div>' +
       '<div class="result-az" id="result"></div><p class="note" id="result-note"></p></div><div class="result-actions"><div class="totals">' +
       info.map(([name, value]) => '<div><b>' + value + '</b>' + name + '</div>').join('') +
-      '</div>' + (!practice && date === E.dayKey() ? '<button id="view-rank">' + art('trophy') +
+      '</div>' + (live ? '<button id="view-rank">' + art('trophy') +
         '<span>Daily leaderboard</span><b aria-hidden="true">›</b></button>' : '') +
       button + '<div id="feedback" role="status"></div><div class="links">' +
-      (practice || date !== E.dayKey() ? '<a href="./">Today’s Daily</a>' : '') +
+      (practice || date !== E.localDay() ? '<a href="./">Today’s Daily</a>' : '') +
       (!practice ? '<a href="?practice=1">Practice round</a>' : '') +
       '<button data-learn>How to play</button></div></div>');
     $('result-note').textContent = note;
@@ -570,7 +614,7 @@
     }
   }
   $('pause').onclick = pause;
-  const standings = createLeaderboard({game,date,practice,read,write,open,results,art});
+  const standings = createLeaderboard({game,date,live,read,write,open,results,art});
   function showBoards(mode) {
     if (busy || (!game.done && !advance(performance.now()))) return;
     standings.show(mode);
@@ -589,7 +633,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('pagehide', () => { if (!game.done) pause(); save(); });
 
-  $('title').textContent = practice ? 'Practice' : date === today ? 'Daily A–Z' : 'Past A–Z';
+  $('title').textContent = practice ? 'Practice' : date >= today ? 'Daily A–Z' : 'Past A–Z';
   $('date').textContent = practice ? 'Unranked' : challenge ? challenge.letters + '/26 · ' + challenge.score + ' pts' :
     new Date(date).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}) + ' · #' + E.dayNumber(date);
   if (challenge) $('date').classList.add('target');
@@ -617,12 +661,16 @@
   else if (game.started) pause();
   if (standings.readInvite()) showBoards('friends');
 
-  // Switch an idle tab to the next shared UTC puzzle without interrupting play.
-  function nextDay() {
-    if (!practice && !requested && date !== E.dayKey() && (!game.started || game.done) && !modal.open)
-      location.reload();
+  // Move on to the new Daily at local midnight. Coming back to the page on a
+  // later day skips past old results, but never discards an unfinished round.
+  function nextDay(returning) {
+    if (!live || date === E.localDay()) return;
+    if (game.started && !game.done) {
+      if (returning && suspended) paused();
+    } else if (returning || !modal.open) location.replace(location.pathname);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) nextDay(); });
-  modal.addEventListener('close', nextDay);
-  if (!practice && !requested) setTimeout(nextDay, Date.parse(today) + E.DAY_MS - Date.now() + 250);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) nextDay(true); });
+  window.addEventListener('pageshow', event => { if (event.persisted) nextDay(true); });
+  modal.addEventListener('close', () => nextDay());
+  if (live) setTimeout(() => nextDay(), E.dayEnd(date) - Date.now() + 250);
 })();

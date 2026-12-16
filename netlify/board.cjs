@@ -2,6 +2,7 @@
 const {createHash} = require('node:crypto');
 const C = require('../cascade/rules.js');
 const R = require('../cascade/records.js');
+const {liveDays} = require('../engine.js');
 const dictionary = new Set(require('../assets/words.js').split(/\s+/));
 const hash = s => createHash('sha256').update(s).digest('hex');
 const validToken = key => typeof key === 'string' && /^[a-f0-9]{32}$/.test(key);
@@ -21,8 +22,8 @@ function replay(date, moves) {
     requireValid(!game.done && Array.isArray(move) && move.length >= 5 && move.length <= 27, error);
     const [ms, drops, ...path] = move;
     requireValid(Number.isInteger(ms) && ms >= game.elapsed && ms < C.LIMIT &&
-      Number.isInteger(drops) && drops >= game.drops && drops * C.INTERVAL <= ms, error);
-    game.elapsed = drops * C.INTERVAL;
+      Number.isInteger(drops) && drops >= game.drops && drops * puzzle.interval <= ms, error);
+    game.elapsed = drops * puzzle.interval;
     C.rain(game, puzzle);
     game.elapsed = ms;
     requireValid(C.play(game, puzzle, path, dictionary).length > 0, error);
@@ -34,13 +35,14 @@ function replay(date, moves) {
   return {score:game.score,letters:game.collected.length};
 }
 
-async function board(store, input, today) {
+// Each date stays open until its last local midnight, on one shared board.
+async function board(store, input, now) {
   requireValid(input && typeof input === 'object', 'Invalid request.');
   const {action, date, player, room = '', moves} = input;
-  requireValid(date === today, 'A new Daily has started. Open today’s puzzle.', 409);
+  requireValid(liveDays(now).includes(date), 'A new Daily has started. Open today’s puzzle.', 409);
   requireValid(['read','compare','post','leave'].includes(action) && validToken(player) &&
     (room === '' || validToken(room)), 'Invalid board or player.');
-  const scope = today + '/' + (room ? hash('friends/' + room) : 'daily');
+  const scope = date + '/' + (room ? hash('friends/' + room) : 'daily');
   const id = hash(scope + '/' + player);
   const name = R.nickname(input.name);
   requireValid(action !== 'post' || name, 'Choose a nickname of up to 16 letters or numbers.');

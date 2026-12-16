@@ -14,7 +14,7 @@ export default async function handler(request) {
     if (body.length > 32768) return reply({error:'Round too long.'},413);
     const input = JSON.parse(body);
     const store = getStore({name:'fallphabet-az-v1', consistency:'strong'});
-    return reply(await service.board(store,input,new Date().toISOString().slice(0,10)));
+    return reply(await service.board(store,input,Date.now()));
   } catch (err) {
     if (err instanceof SyntaxError) return reply({error:'Invalid request.'},400);
     if (err instanceof service.BoardError) return reply({error:err.message},err.status);
