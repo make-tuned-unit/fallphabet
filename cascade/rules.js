@@ -27,6 +27,30 @@ const Cascade = (() => {
   const spell = (board, path) => path.map(i => glyph(board[i])).join('');
   const count = ms => Math.floor(Math.min(LIMIT, ms) / INTERVAL);
 
+  // Coordinates are in tiles. Accept the whole cell (including gutters)
+  // for an initial touch, but ignore clipped corners while tracing diagonals.
+  function cellAt(x, y) {
+    if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return -1;
+    return Math.floor(y) * SIZE + Math.floor(x);
+  }
+
+  function traceTiles(x, y, toX, toY) {
+    const dx = toX - x, dy = toY - y;
+    const distance = dx * dx + dy * dy;
+    if (!distance) return [];
+    const crossed = [];
+    // Find the closest point on the segment to each tile center. A fast
+    // swipe may pass several centers before the next touch event arrives.
+    for (let i = 0; i < SIZE * SIZE; i++) {
+      const cx = i % SIZE + .5 - x, cy = Math.floor(i / SIZE) + .5 - y;
+      const t = Math.min(1, (cx * dx + cy * dy) / distance);
+      if (t <= 0) continue;
+      const radius = t === 1 ? .44 : .39;
+      if ((cx - t * dx) ** 2 + (cy - t * dy) ** 2 <= radius ** 2) crossed.push({ i, t });
+    }
+    return crossed.sort((a, b) => a.t - b.t).map(hit => hit.i);
+  }
+
   function puzzle(seed) {
     const rand = random('rain/' + seed);
     const [first, second] = openers[Math.floor(rand() * openers.length)].split(' ');
@@ -167,6 +191,6 @@ const Cascade = (() => {
       game.score + ' pts · ' + game.words + ' words · ' + game.chain + '× best chain', url].join('\n');
   }
 
-  return {AZ,SIZE,LIMIT,INTERVAL,puzzle,create,legal,spell,collapse,matches,finish,play,rain,share};
+  return {AZ,SIZE,LIMIT,INTERVAL,cellAt,traceTiles,puzzle,create,legal,spell,collapse,matches,finish,play,rain,share};
 })();
 if (typeof module !== 'undefined') module.exports = Cascade;

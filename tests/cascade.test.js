@@ -4,6 +4,26 @@ const E = require('../engine.js');
 const C = require('../cascade/rules.js');
 const dictionary = new Set(require('../assets/words.js').split(/\s+/));
 
+test('a touch in a gutter goes to the nearest tile and never wraps at the edge', () => {
+  assert.equal(C.cellAt(.99, .5), 0);
+  assert.equal(C.cellAt(1.01, .5), 1);
+  assert.equal(C.cellAt(4.99, 4.99), 24);
+  for (const [x,y] of [[-.05,2],[1,5],[5,1],[2,-.05]]) assert.equal(C.cellAt(x,y), -1);
+});
+
+test('fast swipes visit each crossed tile in order, including on the way back', () => {
+  assert.deepEqual(C.traceTiles(.5, .5, 4.5, 4.5), [6,12,18,24]);
+  assert.deepEqual(C.traceTiles(4.5, 4.5, .5, .5), [18,12,6,0]);
+  assert.deepEqual(C.traceTiles(2.5, 4.5, 2.5, -.25), [17,12,7,2]);
+  assert.deepEqual(C.traceTiles(.5, 2.5, 4.5, 2.5), [11,12,13,14]);
+});
+
+test('slightly off-center diagonals skip neighboring corners', () => {
+  assert.deepEqual(C.traceTiles(.5, 4.5, 1.04, 3.9), []);
+  assert.deepEqual(C.traceTiles(1.04, 3.9, 2.52, 2.4), [16,12]);
+  assert.deepEqual(C.traceTiles(.5, .5, .5, .5), []);
+});
+
 test('365 shared puzzles each open with a real chain and deliver two complete alphabets', () => {
   for (let n = 0; n < 365; n++) {
     const date = E.dayKey(Date.UTC(2026, 11, 16 + n));

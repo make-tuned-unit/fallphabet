@@ -20,13 +20,16 @@
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, value) => { try { localStorage.setItem(k, JSON.stringify(value)); } catch { /* session only */ } };
   const game = !practice && read(key) || C.create(seed);
-  const save = () => { if (!practice) write(key, game); };
+  const save = () => {
+    if (!practice) write(key, { ...game, selection: game.done || busy ? [] : pointer?.before || path });
+  };
   const cost = c => E.points[c] + (c === 'Q' ? 1 : 0);
   const text = c => c === 'Q' ? 'Qu' : c;
   const color = c => 'AEIOU'.includes(c) ? 'gold' : cost(c) === 1 ? 'mint' :
     cost(c) < 4 ? 'blue' : cost(c) < 6 ? 'lilac' : 'coral';
-  const path = [];
+  const path = game.done ? [] : game.selection || [];
   const nodes = [];
+  const main = document.querySelector('main');
   let pointer = null, lastTick = 0, frame = 0, busy = false, suspended = false, feedback = 0;
   let sound = read('fallphabet-sound') !== false, audio;
   let focusIndex = 0;
@@ -65,6 +68,8 @@
     }));
   }
   function progress(collected, score, candidate = '') {
+    const lastFew = collected.length >= 21 && collected.length < 26;
+    main.classList.toggle('last-few', lastFew);
     for (const el of $('alphabet').children) {
       const caught = collected.includes(el.textContent);
       if (caught && !el.classList.contains('caught')) {
@@ -72,6 +77,7 @@
       }
       el.classList.toggle('caught', caught);
       el.classList.toggle('preview', !caught && candidate.includes(el.textContent));
+      el.classList.toggle('wanted', !caught && lastFew);
     }
     $('count').textContent = collected.length;
     if (String(score) !== $('points').textContent) {
@@ -85,10 +91,15 @@
     if (now !== $('clockface').textContent) {
       $('clockface').textContent = now;
       $('timer').classList.toggle('low', seconds <= 10);
+      $('timer').style.setProperty('--remaining', seconds / (C.LIMIT / 1000));
       if (seconds <= 3 && seconds > 0) chime([320], .08);
       save();
     }
-    $('queue').style.setProperty('--until', Math.max(0, 1 - game.elapsed / C.INTERVAL + game.drops));
+    if (!pointer && !path.length && !reduced.matches) {
+      const left = Math.max(0, 1 - game.elapsed / C.INTERVAL + game.drops).toFixed(2);
+      const bar = $('queue').style;
+      if (bar.getPropertyValue('--until') !== left) bar.setProperty('--until', left);
+    }
   }
   function queue() {
     const current = game.drops % C.SIZE;
@@ -97,6 +108,7 @@
       const letter = puzzle.rain[game.drops + (c - current + C.SIZE) % C.SIZE];
       el.innerHTML = !game.done && letter ? art('down') + text(letter) : '';
       el.classList.toggle('due', !game.done && c === current && !!letter);
+      el.classList.toggle('needed', !!letter && !game.collected.includes(letter));
     }
   }
   const line = indices => indices.map(i => (i % 5 * 100 + 50) + ',' + (Math.floor(i / 5) * 100 + 50)).join(' ');
@@ -129,21 +141,31 @@
     $('guide').setAttribute('points', !game.started ? line(puzzle.demo) : '');
     if (intro) animate($('guide'), [{opacity:0}, {opacity:1}], 200, 410);
   }
-  function status(html, tone = '') {
+  function status(html, tone = '', readout = '') {
     clearTimeout(feedback);
+    feedback = 0;
     $('status').className = tone;
     $('status').innerHTML = html;
+    $('queue').hidden = !!readout;
+    $('word').hidden = !readout;
+    $('word').innerHTML = readout;
+    $('word').classList.toggle('long', $('word').textContent.length > 13);
+    main.classList.toggle('show-prompt', !game.started || game.done || tone === 'bad');
   }
   function prompt() {
     if (game.done) status(game.collected.length === 26 ? 'The whole alphabet!' : 'Time’s up');
-    else if (!game.started) status(art('hand') + '<span>Swipe <b>' + puzzle.first + '</b> to start a cascade</span>');
-    else status(game.collected.length >= 22 ? 'Still to catch &nbsp;<b>' +
-      [...C.AZ].filter(c => !game.collected.includes(c)).join(' ') + '</b>' : 'Swipe 3 or more touching tiles');
+    else if (!game.started) status(art('hand') + '<span>Swipe <b>' + puzzle.first + '</b> for a cascade</span>');
+    else if (game.collected.length >= 21) {
+      const missing = [...C.AZ].filter(c => !game.collected.includes(c));
+      status('Still to catch <span class="missing">' + missing.map(c =>
+        '<b class="' + (game.board.includes(c) || c === 'U' && game.board.includes('Q') ? 'available' : '') + '">' + c + '</b>'
+      ).join('') + '</span>');
+    } else status('Swipe 3 or more touching tiles');
   }
   function controls() {
     const valid = C.legal(game.board, path, dictionary);
     $('actions').classList.toggle('start', game.done || !game.started);
-    $('play').innerHTML = game.done ? 'View results' : !game.started ? 'Start round ' + art('triangle') :
+    $('play').innerHTML = game.done ? 'View results' : !game.started ? 'Catch all 26 in 90s ' + art('triangle') :
       valid ? 'Play +' + E.wordScore(C.spell(game.board, path)) : 'Play word';
     $('play').disabled = busy || (game.started && !game.done && !valid);
     $('play').classList.toggle('valid', valid);
@@ -159,15 +181,21 @@
     });
     $('path').setAttribute('points', line(path));
     progress(game.collected, game.score, word);
-    if (word) status('<b>' + word + '</b>' + (valid ? '<span class="points">+' + E.wordScore(word) + '</span>' :
-      !pointer && path.length < 3 ? ' · Tap a touching tile' : ''));
-    else prompt();
+    if (word) {
+      const newCount = [...new Set(word)].filter(c => !game.collected.includes(c)).length;
+      const guide = valid ? (pointer?.moved ? 'Lift to play' : 'Play or go longer') :
+        path.length < 3 ? (pointer ? 'Trace a word' : 'Tap a touching tile') : 'Keep going or trace back';
+      const extra = valid && newCount ? ' · ' + newCount + (newCount === 1 ? ' new letter' : ' new letters') : '';
+      status(guide + extra, valid ? 'valid' : '',
+        '<b>' + word + '</b>' + (valid ? '<span class="points">+' + E.wordScore(word) + '</span>' : ''));
+    } else prompt();
     controls();
   }
 
   function start() {
     if (game.started || game.done) return;
     game.started = true;
+    $('tip').innerHTML = 'Collect <strong>all 26 letters</strong> in 90 seconds.';
     $('guide').setAttribute('points', '');
     nodes.forEach(n => n.classList.remove('suggest'));
     selection();
@@ -205,6 +233,7 @@
       if (fall) {
         paint(fall.board, game.collected, fall.from);
         queue();
+        if (game.collected.length >= 21 && !feedback) prompt();
         save();
       }
     }
@@ -217,7 +246,8 @@
   }
 
   async function play() {
-    if (busy || game.done || modal.open || !advance(performance.now())) return;
+    if (pointer || busy || game.done || modal.open || !advance(performance.now())) return;
+    let previous = game.collected.length;
     const frames = C.play(game, puzzle, path, dictionary);
     if (!frames.length) {
       path.length = 0;
@@ -233,11 +263,16 @@
     path.length = 0;
     save();
     controls();
+    const total = frames.reduce((sum, step) => sum + step.points, 0);
     for (const step of frames) {
       const auto = step.multiplier > 1;
       const label = step.words.join(' + ');
       $('path').setAttribute('points', '');
-      status('<b>' + label + '</b><span class="points' + (auto ? ' chain' : '') + '">' +
+      const added = step.collected.length - previous;
+      previous = step.collected.length;
+      status(auto ? step.multiplier + '× cascade!' : added ? '+' + added +
+        (added === 1 ? ' new letter' : ' new letters') : 'Word cleared', 'valid',
+        '<b>' + label + '</b><span class="points' + (auto ? ' chain' : '') + '">' +
         (auto ? step.multiplier + '× &nbsp;' : '') + '+' + step.points + '</span>');
       progress(step.collected, step.score);
       chime(auto ? [523,659,784,1046].map(f => f * (1 + (step.multiplier - 2) * .1)) : [392,523,659]);
@@ -253,14 +288,17 @@
     }
     busy = false;
     progress(game.collected, game.score);
+    queue();
     controls();
     if (game.done) {
-      queue();
+      prompt();
       chime([523,659,784,1046], .26);
       results();
-    } else if (suspended || document.hidden) pause();
+    } else if (suspended || document.hidden) { prompt(); pause(); }
     else {
-      feedback = setTimeout(prompt, 900);
+      status('<b>' + (frames.length > 1 ? frames.length + ' in a row' : frames[0].words[0]) +
+        '</b><span class="points' + (frames.length > 1 ? ' chain' : '') + '">+' + total + '</span>');
+      feedback = setTimeout(prompt, 1100);
       resume();
     }
   }
@@ -268,19 +306,19 @@
   function choose(i, dragging) {
     const tail = path[path.length - 1];
     if (tail === i) {
-      if (!dragging) { path.pop(); selection(); }
-      return;
+      if (!dragging) path.pop();
+      return !dragging;
     }
     if (path.length > 1 && path[path.length - 2] === i) path.pop();
     else {
       if (path.length && (!E.adjacent(tail, i) || path.includes(i))) {
-        if (dragging) return;
+        if (dragging) return false;
         path.length = 0;
       }
       path.push(i);
       chime([330 * Math.pow(2, Math.min(12, path.length - 1) / 12)], .085);
     }
-    selection();
+    return true;
   }
   function focusCell(i, moveFocus = false) {
     nodes[focusIndex].tabIndex = -1;
@@ -291,53 +329,84 @@
   function beginInput() {
     if (game.done || busy || modal.open || suspended || !advance(performance.now())) return false;
     start();
-    nodes.forEach(n => n.getAnimations().forEach(a => a.finish()));
+    pieces.getAnimations({subtree:true}).forEach(a => a.finish());
     return true;
   }
   board.addEventListener('pointerdown', event => {
-    const tile = event.target.closest('.tile');
-    if (!tile || !event.isPrimary || event.button !== 0 || !beginInput()) return;
+    if (pointer || !event.isPrimary || event.button !== 0) return;
+    const box = board.getBoundingClientRect();
+    const x = (event.clientX - box.left) * C.SIZE / box.width;
+    const y = (event.clientY - box.top) * C.SIZE / box.height;
+    const hit = event.target.closest('.tile');
+    const i = hit ? Number(hit.dataset.index) : C.cellAt(x, y);
+    if (i < 0 || !beginInput()) return;
     event.preventDefault();
-    const i = Number(tile.dataset.index);
     focusCell(i);
     board.setPointerCapture(event.pointerId);
-    pointer = {id:event.pointerId, x:event.clientX, y:event.clientY, last:i, moved:false, box:board.getBoundingClientRect()};
-    choose(i, false);
+    const onTail = path[path.length - 1] === i;
+    pointer = { id:event.pointerId, x, y, last:i, moved:false, box, onTail, before:path.slice() };
+    // A tap on the last tile undoes it. Dragging from it continues the word.
+    if (!onTail) choose(i, false);
+    selection();
   });
+  function traceSample(event) {
+    const {box,x,y} = pointer;
+    const u = (event.clientX - box.left) * C.SIZE / box.width;
+    const v = (event.clientY - box.top) * C.SIZE / box.height;
+    if (!pointer.moved && Math.hypot(u - x, v - y) * box.width / C.SIZE < 8) return false;
+    let changed = false;
+    for (const i of C.traceTiles(x, y, u, v)) {
+      if (pointer.last === i) continue;
+      pointer.last = i;
+      if (choose(i, true)) changed = pointer.moved = true;
+    }
+    pointer.x = u;
+    pointer.y = v;
+    return changed;
+  }
   function trace(event) {
     if (!pointer || pointer.id !== event.pointerId) return;
-    const {box,x,y} = pointer;
-    const dx = event.clientX - x, dy = event.clientY - y;
-    // A tap on a tile in flight may finish over its former neighbour.
-    // Only trace a line after the player actually moves a finger.
-    if (!pointer.moved && Math.hypot(dx,dy) < 8) return;
-    const steps = Math.max(1, Math.ceil(Math.hypot(dx,dy) / (box.width / 20)));
-    for (let s = 1; s <= steps; s++) {
-      const u = (x + dx * s / steps - box.left) * 5 / box.width;
-      const v = (y + dy * s / steps - box.top) * 5 / box.height;
-      if (u < 0 || v < 0 || u >= 5 || v >= 5) continue;
-      const c = Math.floor(u), r = Math.floor(v), i = r * 5 + c;
-      if (pointer.last === i || Math.hypot(u - c - .5, v - r - .5) > .43) continue;
-      pointer.moved = true;
-      pointer.last = i;
-      choose(i, true);
+    let changed = false;
+    for (const sample of event.getCoalescedEvents?.() || []) {
+      if (traceSample(sample)) changed = true;
     }
-    pointer.x = event.clientX;
-    pointer.y = event.clientY;
+    if (traceSample(event) || changed) selection();
   }
   board.addEventListener('pointermove', trace);
   board.addEventListener('pointerup', event => {
     if (!pointer || pointer.id !== event.pointerId) return;
     trace(event);
-    const swipe = pointer.moved;
+    const {moved, onTail, before} = pointer;
     pointer = null;
-    if (swipe && path.length >= 3) play();
-    else selection();
+    if (moved && path.length >= 3) { play(); return; }
+    if (!moved && onTail) path.pop();
+    // A short stray swipe shouldn't freeze the rain on an empty turn.
+    if (moved && !before.length) path.length = 0;
+    selection();
+    save();
   });
-  board.addEventListener('lostpointercapture', () => { pointer = null; });
+  function cancelStroke() {
+    if (!pointer) return;
+    path.splice(0, path.length, ...pointer.before);
+    pointer = null;
+    selection();
+  }
+  function interrupt(event) {
+    if (event.pointerId === pointer?.id) cancelStroke();
+  }
+  board.addEventListener('pointercancel', interrupt);
+  board.addEventListener('lostpointercapture', interrupt);
+  board.addEventListener('contextmenu', event => event.preventDefault());
+  window.addEventListener('resize', () => {
+    if (pointer && board.offsetWidth !== Math.round(pointer.box.width)) cancelStroke();
+  });
   board.addEventListener('click', event => {
     const tile = event.target.closest('.tile');
-    if (event.detail === 0 && tile && beginInput()) choose(Number(tile.dataset.index), false);
+    if (!pointer && event.detail === 0 && tile && beginInput()) {
+      choose(Number(tile.dataset.index), false);
+      selection();
+      save();
+    }
   });
   board.addEventListener('keydown', event => {
     const n = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-5,ArrowDown:5}[event.key];
@@ -355,11 +424,16 @@
     if (event.key === 'Backspace') { event.preventDefault(); $('undo').click(); }
     if (event.key === 'Escape' && game.started) pause();
   });
-  $('undo').onclick = () => { path.pop(); selection(); };
+  $('undo').onclick = () => {
+    if (pointer) return;
+    path.pop();
+    selection();
+    save();
+  };
   $('play').onclick = () => game.done ? results() : game.started ? play() : start();
 
   function open(title, html) {
-    pointer = null;
+    cancelStroke();
     stop();
     save();
     $('modal-title').textContent = title;
@@ -377,13 +451,14 @@
   }
   function help() {
     if (busy || (!game.done && !advance(performance.now()))) return;
-    open('Catch the alphabet', '<div class="guide"><p>Use all 26 letters in <b>90 seconds</b>. Everyone gets the same Daily board and falling letters.</p>' +
-      '<p><b>Swipe through 3 or more tiles</b> that touch, even diagonally. Lift to play. Trace back one step to undo. You can also tap tiles and press Play word.</p>' +
-      '<p><b>Watch the rain.</b> A new letter pushes a column down every 1.2 seconds. The board holds still while you choose. The clock keeps ticking.</p>' +
-      '<p><b>Set off a cascade.</b> Tiles above your word fall. A new word across clears automatically for double points. Consecutive clears go up to 5×.</p>' +
-      '<p><b>Light up A–Z.</b> White tiles are letters you’ve used. You can use them again. Qu counts for both letters.</p>' +
-      '<p>Tile values add up. Four letters earn 3 extra points, five earn 8, then 3 more per letter. Finish A–Z for a point per full second left.</p>' +
-      '<p class="note">Keyboard players can move with the arrows, select with Space, undo with Backspace and play with Enter.</p></div>' +
+    open('Catch the alphabet', '<div class="guide"><p>Use <b>all 26 letters</b> in 90 seconds. Everyone gets the same Daily board and falling letters.</p>' +
+      '<p><b>Swipe 3 or more touching tiles</b> to spell a word. Diagonals count. Trace back to undo, lift to play. You can also tap tiles and press Play.</p>' +
+      '<p><b>Watch for cascades.</b> When tiles fall into a new word across, it clears for double points. Keep the chain going for up to 5×.</p>' +
+      '<p><b>Look for color.</b> White tiles are letters you’ve caught. You can still use them. Qu catches both Q and U.</p>' +
+      '<details><summary>Timing, points and controls</summary>' +
+      '<p>A letter drops every 1.2 seconds. The board holds still while you choose. The clock keeps ticking.</p>' +
+      '<p>Add up the tiles. Four letters earn 3 extra points, five earn 8, then 3 more per letter. Finish A–Z for a point per full second left.</p>' +
+      '<p>Tap to start a word, then drag from the last tile to finish it. On a keyboard, move with the arrows, select with Space, undo with Backspace and play with Enter.</p></details></div>' +
       '<button class="btn primary" data-close>Got it</button><div class="links"><a href="../">Original Fallphabet</a></div>');
   }
   const challenge = !practice && /^\d{1,2}$/.test(params.get('letters')) && /^\d{1,6}$/.test(params.get('beat'))
@@ -391,22 +466,25 @@
   function results() {
     let title = game.collected.length === 26 ? 'All 26!' : game.collected.length >= 23 ? 'So close!' : 'Time’s up';
     const missing = [...C.AZ].filter(c => !game.collected.includes(c));
-    let note = game.bonus ? '+' + game.bonus + ' for time left' : missing.length ? 'Missing ' + missing.join(' ') : 'Alphabet complete';
+    let note = !missing.length ? (game.bonus ? '+' + game.bonus + ' for time left' : 'Alphabet complete') :
+      missing.length <= 5 ? 'Missing ' + missing.join(' ') :
+      game.longest ? 'Longest word · ' + game.longest : 'Try a practice round';
     if (challenge) {
       const lead = game.collected.length - challenge.letters || game.score - challenge.score;
-      title = lead > 0 ? 'You won!' : lead < 0 ? 'Challenge complete' : 'A perfect tie';
+      title = lead > 0 ? 'You won!' : lead < 0 ? 'Good game!' : 'A perfect tie';
       note = 'Friend · ' + challenge.letters + '/26 · ' + challenge.score + ' pts';
     }
     const info = [['Points',game.score],['Words',game.words],['Best chain',game.chain + '×']];
     const button = practice ? '<a class="btn primary" href="?practice=1">Play again</a>' :
       '<button class="btn primary" id="share">' + art('share-icon') + (challenge ? 'Share back' : 'Share score') + '</button>';
-    open(title, '<div class="note">' + (practice ? 'Practice · Unranked' : heading) + '</div>' +
+    open(title, '<div class="result-progress"><div class="note">' + (practice ? 'Practice · Unranked' : heading) + '</div>' +
       '<div class="result-count">' + game.collected.length + '<span>/26</span></div>' +
-      '<div class="result-az" id="result"></div><p class="note">' + note + '</p><div class="totals">' +
+      '<div class="result-az" id="result"></div><p class="note" id="result-note"></p></div><div class="result-actions"><div class="totals">' +
       info.map(([name, value]) => '<div><b>' + value + '</b>' + name + '</div>').join('') +
       '</div>' + button + '<div id="feedback" role="status"></div><div class="links">' +
       (practice || date !== E.dayKey() ? '<a href="./">Today’s Daily</a>' : '') +
-      (!practice ? '<a href="?practice=1">Practice round</a>' : '') + '<a href="../">Original game</a></div>');
+      (!practice ? '<a href="?practice=1">Practice round</a>' : '') + '<a href="../">Original game</a></div></div>');
+    $('result-note').textContent = note;
     alphabet($('result'), game.collected);
     if (!practice) $('share').onclick = share;
   }
@@ -440,8 +518,10 @@
   window.addEventListener('pagehide', () => { if (!game.done) pause(); save(); });
 
   $('title').textContent = practice ? 'Practice' : date === today ? 'Daily A–Z' : 'Past A–Z';
-  $('date').textContent = practice ? 'Unranked' : challenge ? 'Beat ' + challenge.letters + '/26 · ' + challenge.score + ' pts' :
+  $('date').textContent = practice ? 'Unranked' : challenge ? challenge.letters + '/26 · ' + challenge.score + ' pts' :
     new Date(date).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}) + ' · #' + E.dayNumber(date);
+  if (challenge) $('date').classList.add('target');
+  if (!game.started) $('tip').textContent = 'Connect touching tiles, even diagonally.';
   $(practice ? 'practice' : 'daily').setAttribute('aria-current','page');
   soundIcon();
   alphabet($('alphabet'), game.collected);

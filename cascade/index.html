@@ -4,12 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#fcfbf8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Fallphabet">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Fallphabet · Catch the alphabet</title>
   <meta name="description" content="90 seconds. 26 letters. Swipe words, set off cascades and light up the whole alphabet.">
   <meta property="og:title" content="Fallphabet · Can you catch all 26?">
   <meta property="og:description" content="Swipe through falling letters to make words. Same rain for everyone, every day.">
   <meta property="og:image" content="https://fallphabet.com/assets/share.png">
   <link rel="icon" href="../assets/mark.svg">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="preload" href="../assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script defer src="../assets/words.js"></script>
   <script defer src="../engine.js"></script>
@@ -45,11 +51,14 @@
       <div class="edition"><h2 id="title">Daily Puzzle</h2><p id="date"></p></div>
       <div class="stat"><label for="count">Letters</label><div><b id="count">0</b><small>/26</small></div></div>
       <div class="stat"><label for="points">Score</label><b id="points">0</b></div>
-      <div class="stat"><label for="clockface">Time</label><b id="timer"><svg><use href="#clock"/></svg><span id="clockface">1:30</span></b></div>
+      <div class="stat time"><label for="clockface">Time</label><b id="timer"><svg><use href="#clock"/></svg><span id="clockface">1:30</span></b></div>
     </section>
     <div id="alphabet" aria-label="Your alphabet"></div>
     <section class="field" aria-label="Falling letters">
-      <div id="queue" aria-hidden="true"></div>
+      <div id="ribbon">
+        <div id="queue" aria-hidden="true"></div>
+        <div id="word" role="status" hidden></div>
+      </div>
       <div id="board" role="group" aria-label="Connect touching letters to spell words">
         <svg id="lines" viewBox="0 0 500 500" aria-hidden="true">
           <polyline id="path"/><polyline id="guide"/>
@@ -63,7 +72,7 @@
       <button id="undo" aria-label="Undo last letter"><svg><use href="#again"/></svg>Undo</button>
       <button id="play" class="primary">Start round</button>
     </div>
-    <p class="foot">Collect <strong>all 26 letters</strong> in 90 seconds.</p>
+    <p class="foot" id="tip">Collect <strong>all 26 letters</strong> in 90 seconds.</p>
   </main>
   <dialog id="modal" aria-labelledby="modal-title">
     <button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
