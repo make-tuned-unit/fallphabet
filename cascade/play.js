@@ -20,6 +20,7 @@
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, value) => { try { localStorage.setItem(k, JSON.stringify(value)); } catch { /* session only */ } };
   const game = !practice && read(key) || C.create(seed);
+  if (!game.started) game.moves = [];
   const save = () => {
     if (!practice) write(key, { ...game, selection: game.done || busy ? [] : pointer?.before || path });
   };
@@ -521,19 +522,22 @@
       '<div class="result-count">' + game.collected.length + '<span>/26</span></div>' +
       '<div class="result-az" id="result"></div><p class="note" id="result-note"></p></div><div class="result-actions"><div class="totals">' +
       info.map(([name, value]) => '<div><b>' + value + '</b>' + name + '</div>').join('') +
-      '</div>' + button + '<div id="feedback" role="status"></div><div class="links">' +
+      '</div>' + (!practice && date === E.dayKey() ? '<button id="view-rank">' + art('trophy') +
+        '<span>Daily leaderboard</span><b aria-hidden="true">›</b></button>' : '') +
+      button + '<div id="feedback" role="status"></div><div class="links">' +
       (practice || date !== E.dayKey() ? '<a href="./">Today’s Daily</a>' : '') +
       (!practice ? '<a href="?practice=1">Practice round</a>' : '') +
       '<button data-learn>How to play</button></div></div>');
     $('result-note').textContent = note;
     alphabet($('result'), game.collected);
+    standings.resultSummary();
     if (!practice) $('share').onclick = share;
   }
   async function share() {
     const url = new URL(location.protocol === 'file:' ? 'https://fallphabet.com/' : './', location.href);
     url.search = new URLSearchParams({puzzle:date,letters:game.collected.length,beat:game.score});
     url.hash = '';
-    const message = C.share(game, heading, url.href);
+    const message = C.share(game, heading, url.href, standings.shareRank());
     if (navigator.share) {
       try { await navigator.share({title:'Fallphabet',text:message}); return; }
       catch (err) { if (err.name === 'AbortError') return; }
@@ -550,6 +554,13 @@
     }
   }
   $('pause').onclick = pause;
+  const standings = createLeaderboard({game,date,practice,read,write,open,results,art});
+  function showBoards(mode) {
+    if (busy || (!game.done && !advance(performance.now()))) return;
+    standings.show(mode);
+  }
+  $('boards').onclick = () => showBoards();
+  window.addEventListener('hashchange', () => { if (standings.readInvite()) showBoards('friends'); });
   $('help').onclick = help;
   $('key').innerHTML = legend + '<span class="mini-key">Colors</span>' + art('question');
   $('key').onclick = help;
@@ -588,4 +599,14 @@
   selection();
   if (game.done) results();
   else if (game.started) pause();
+  if (standings.readInvite()) showBoards('friends');
+
+  // Switch an idle tab to the next shared UTC puzzle without interrupting play.
+  function nextDay() {
+    if (!practice && !requested && date !== E.dayKey() && (!game.started || game.done) && !modal.open)
+      location.reload();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) nextDay(); });
+  modal.addEventListener('close', nextDay);
+  if (!practice && !requested) setTimeout(nextDay, Date.parse(today) + E.DAY_MS - Date.now() + 250);
 })();

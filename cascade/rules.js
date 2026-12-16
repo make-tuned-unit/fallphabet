@@ -91,7 +91,7 @@ const Cascade = (() => {
 
   function create(seed) {
     return { board: puzzle(seed).board, used: [0,0,0,0,0], drops: 0, elapsed: 0, score: 0,
-      collected: '', words: 0, longest: '', chain: 0, bonus: 0, done: false, started: false };
+      collected: '', words: 0, longest: '', chain: 0, bonus: 0, done: false, started: false, moves:[] };
   }
 
   function legal(board, path, dict) {
@@ -168,6 +168,7 @@ const Cascade = (() => {
   // Resolve atomically. A reload mid-animation restores the fully scored move.
   function play(game, puzzle, path, dict) {
     if (game.done || game.elapsed >= LIMIT || !legal(game.board, path, dict)) return [];
+    game.moves?.push([Math.min(LIMIT - 1, Math.ceil(game.elapsed)), game.drops, ...path]);
     const frames = [];
     let paths = [path.slice()];
     while (paths.length) {
@@ -205,11 +206,11 @@ const Cascade = (() => {
     return {board, from};
   }
 
-  function share(game, heading, url) {
+  function share(game, heading, url, placement = '') {
     const marks = [...AZ].map(c => game.collected.includes(c) ? '🟩' : '⬜');
     return ['Fallphabet ' + heading + ' · ' + game.collected.length + '/26',
       marks.slice(0,13).join(''), marks.slice(13).join(''),
-      game.score + ' pts · ' + game.words + ' words · ' + game.chain + '× best chain', url].join('\n');
+      game.score + ' pts · ' + game.words + ' words · ' + game.chain + '× best chain', placement, url].filter(Boolean).join('\n');
   }
 
   return {AZ,SIZE,LIMIT,INTERVAL,tileValue,tileColor,cellAt,traceTiles,puzzle,create,legal,spell,collapse,matches,preview,finish,play,rain,share};

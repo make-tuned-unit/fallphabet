@@ -22,13 +22,17 @@
   <link rel="manifest" href="cascade/app.webmanifest">
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="cascade/style.css?v=az2">
+  <link rel="stylesheet" href="cascade/leaderboard.css">
   <script defer src="assets/words.js"></script>
   <script defer src="engine.js"></script>
-  <script defer src="cascade/rules.js?v=az2"></script>
-  <script defer src="cascade/play.js?v=az2"></script>
+  <script defer src="cascade/rules.js?v=az3"></script>
+  <script defer src="cascade/records.js"></script>
+  <script defer src="cascade/leaderboard.js"></script>
+  <script defer src="cascade/play.js?v=az3"></script>
 </head>
 <body>
   <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="trophy" viewBox="0 0 24 24"><path d="M6.5 3h11v5c0 4-2.5 7-5.5 7S6.5 12 6.5 8zM6 5H2.5v1a6 6 0 0 0 5 6M18 5h3.5v1a6 6 0 0 1-5 6M12 15v4m-4 2h8m-6-2h4"/></symbol>
     <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h5l5-4v14l-5-4H3Z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5a10 10 0 0 1 0 14"/></symbol>
     <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h5l5-4v14l-5-4H3Z" fill="currentColor"/><path d="m17 10 4 4m0-4-4 4"/></symbol>
     <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2.3c-1.6 1.2-2 1.1-2 3M12 17.5v.1"/></symbol>
@@ -47,6 +51,7 @@
       <nav aria-label="Alphabet game"><a id="daily" href="./">Daily</a><a id="practice" href="?practice=1">Practice</a></nav>
       <div class="tools">
         <button id="audio" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
+        <button id="boards" aria-label="Leaderboard and stats" aria-haspopup="dialog" title="Leaderboard and stats"><svg><use href="#trophy"/></svg></button>
         <button id="help" aria-label="How to play" aria-haspopup="dialog"><svg><use href="#question"/></svg><span>How to play</span></button>
       </div>
     </div>
