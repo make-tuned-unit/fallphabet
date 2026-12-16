@@ -21,16 +21,16 @@
   <link rel="apple-touch-icon" href="cascade/icon.png">
   <link rel="manifest" href="cascade/app.webmanifest">
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="cascade/style.css?v=az3">
+  <link rel="stylesheet" href="cascade/style.css?v=az4">
   <link rel="stylesheet" href="cascade/leaderboard.css?v=2">
   <script defer src="assets/words.js"></script>
   <script defer src="engine.js"></script>
-  <script defer src="cascade/rules.js?v=az5"></script>
+  <script defer src="cascade/rules.js?v=az6"></script>
   <script defer src="cascade/hints.js"></script>
   <script defer src="cascade/records.js"></script>
   <script defer src="cascade/leaderboard.js"></script>
   <script defer src="cascade/scorecard.js"></script>
-  <script defer src="cascade/play.js?v=az5"></script>
+  <script defer src="cascade/play.js?v=az6"></script>
 </head>
 <body>
   <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -84,6 +84,7 @@
     <div id="actions">
       <button id="key" aria-label="Tile colors and cascades" aria-haspopup="dialog" hidden></button>
       <button id="pause" aria-label="Pause"><svg><use href="#bars"/></svg></button>
+      <button id="hint" aria-label="Show a hint"><svg><use href="#bulb"/></svg><span id="hints-left" aria-hidden="true"></span></button>
       <button id="undo" aria-label="Undo last letter"><svg><use href="#again"/></svg>Undo</button>
       <button id="play" class="primary">Start round</button>
     </div>

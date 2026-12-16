@@ -44,7 +44,8 @@
   let pointer = null, lastTick = 0, frame = 0, busy = false, suspended = false, feedback = 0;
   let sound = read('fallphabet-sound') !== false, audio;
   // Flash a cascade after a quiet spell. Like a swipe, it holds the rain.
-  const HINT_GAP = 15000, HINT_TIME = 3600;
+  // Taps on the hint button are limited so every ranked round gets the same help.
+  const HINT_GAP = 15000, HINT_TIME = 3600, HINT_TAPS = 3;
   let hint = null, lastChain = game.elapsed;
   let focusIndex = 0;
 
@@ -173,6 +174,9 @@
     if (game.done) status(game.collected.length === 26 ? 'The whole alphabet!' : 'Time’s up');
     else if (!game.started) status('', '', art('hand') + '<span>Swipe <b>' + puzzle.first +
       '</b> to line up <b>' + puzzle.second + '</b></span><span class="points chain">2×</span>');
+    else if (hint && !hint.across) status('<span>' + (hint.fresh ? 'Catches <b>' + hint.fresh + ' new letter' + (hint.fresh === 1 ? '' : 's') + '</b>' :
+      'No cascade right now, but this one scores') + '</span>', 'valid',
+      art('bulb') + '<span>Swipe <b>' + hint.word + '</b></span><span class="points">+' + hint.total + '</span>');
     else if (hint) status('<span><b>' + hint.word + '</b> alone is +' + hint.alone + '. The cascade makes it <b>+' + hint.total + '</b></span>', 'valid',
       art('bulb') + '<span>Swipe <b>' + hint.word + '</b> to line up <b>' + hint.across + '</b></span><span class="points chain">+' + hint.total + '</span>');
     else if (game.collected.length >= 21) {
@@ -186,8 +190,28 @@
   }
   function offerHint() {
     if (feedback || game.elapsed - lastChain < HINT_GAP || game.elapsed > C.LIMIT - 2 * HINT_TIME) return;
-    hint = C.hint(game, puzzle, dictionary, approved);
-    if (!hint) return;
+    const found = C.hint(game, puzzle, dictionary, approved);
+    if (found) showHint(found);
+  }
+  function askHint() {
+    if (pointer || busy || !game.started || game.done || modal.open || suspended || !advance(performance.now())) return;
+    if (!hint && game.hints >= HINT_TAPS) return;
+    // Tapping again while a hint is up replays it for free.
+    const found = hint || C.tip(game, puzzle, dictionary, approved);
+    path.length = 0;
+    if (!found) {
+      selection();
+      status('No hint for these letters. Try again after the next tile', 'bad');
+      feedback = setTimeout(prompt, 1800);
+      return;
+    }
+    if (!hint) game.hints = (game.hints || 0) + 1;
+    showHint(found);
+    selection();
+    save();
+  }
+  function showHint(found) {
+    hint = found;
     lastChain = hint.until = game.elapsed + HINT_TIME;
     hint.path.forEach((i, order) => {
       nodes[i].dataset.order = order + 1;
@@ -199,12 +223,14 @@
     $('guide').setAttribute('points', line(hint.path));
     chime([659,880], .1);
     prompt();
+    controls();
   }
   function endHint() {
     if (!hint) return;
     hint = null;
     nodes.forEach(n => n.classList.remove('suggest','will-drop','joins'));
     $('guide').setAttribute('points', '');
+    controls();
   }
   function controls() {
     const valid = C.legal(game.board, path, dictionary);
@@ -217,6 +243,10 @@
     $('play').classList.toggle('valid', valid);
     $('undo').disabled = busy || !path.length;
     $('pause').disabled = busy;
+    const left = Math.max(0, HINT_TAPS - (game.hints || 0));
+    $('hint').disabled = busy || !left && !hint;
+    $('hint').setAttribute('aria-label', 'Show a hint, ' + left + ' left');
+    $('hints-left').textContent = left;
   }
   function selection() {
     // Keep the hint marked for as long as the player is following it.
@@ -540,7 +570,7 @@
       (keyFirst ? tiles + cascade : cascade + tiles) +
       '<details><summary>Timing, points and controls</summary>' +
       '<p>Everyone gets the same Daily board. A new one arrives at midnight, your time. A tile drops every ' + puzzle.interval / 1000 + ' seconds. Choosing letters holds the board still. Only automatic clears and pauses stop the clock.</p>' +
-      '<p>If you haven’t set off a cascade for a while, a <b>hint</b> flashes one you can make. Swipe the numbered tiles in order.</p>' +
+      '<p>If you haven’t set off a cascade for a while, a <b>hint</b> flashes one you can make. Swipe the numbered tiles in order. You can also tap the bulb for a hint, up to ' + HINT_TAPS + ' times a round.</p>' +
       '<p>Your A–Z strip turns green as you collect letters. Gold previews a new letter. With five or fewer left, gold outlines show what’s missing.</p>' +
       '<p>Add up the tiles. Four letters earn 3 extra points, five earn 8, then 3 more per letter. Catch all 26 for one point per full second left.</p>' +
       '<p>Trace back to undo. You can also tap tiles and press Play, or drag from the last tap. On a keyboard use the arrows, Space to select, Backspace to undo and Enter to play.</p></details></div>' +
@@ -614,6 +644,7 @@
     }
   }
   $('pause').onclick = pause;
+  $('hint').onclick = askHint;
   const standings = createLeaderboard({game,date,live,read,write,open,results,art});
   function showBoards(mode) {
     if (busy || (!game.done && !advance(performance.now()))) return;

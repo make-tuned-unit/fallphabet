@@ -135,6 +135,33 @@ test('hints only offer familiar words, pay exactly what they promise and change 
   assert.equal(C.hint(g,C.puzzle('2026-12-19'),dictionary,new Set()),null);
 });
 
+test('asking for a hint prefers a cascade, then the familiar word with the most new letters', () => {
+  const approved = new Set(require('../cascade/hints.js'));
+  let cascades = 0, plain = 0, late = 0;
+  for (let n = 0; n < 10; n++) {
+    const seed = E.dayKey(Date.UTC(2026, 11, 18 + n)), p = C.puzzle(seed), g = C.create(seed);
+    for (let ms = p.interval; ms < 60000; ms += 3 * p.interval) {
+      g.elapsed = ms;
+      C.rain(g,p);
+      for (const collected of ['','ABCDEFGHIJKLMNOPRSTUY']) {
+        g.collected = collected;
+        const before = structuredClone(g), cascade = C.hint(g,p,dictionary,approved), tip = C.tip(g,p,dictionary,approved);
+        assert.deepEqual(g,before);
+        if (!tip) { assert.equal(cascade,null); continue; }
+        assert.ok(approved.has(tip.word) && C.legal(g.board,tip.path,dictionary));
+        if (tip.across) { cascades++; assert.deepEqual(tip,cascade); continue; }
+        assert.equal(tip.fresh,[...new Set(tip.word)].filter(c => !collected.includes(c)).length);
+        assert.equal(C.play(before,p,tip.path,dictionary)[0].points,tip.total);
+        if (!collected) { plain++; assert.equal(cascade,null); }
+        else if (cascade) { late++; assert.ok(tip.fresh > 0); }
+      }
+    }
+  }
+  assert.ok(cascades > 20 && plain > 20 && late > 0, [cascades,plain,late].join());
+  const g = C.create('2026-12-19');
+  assert.equal(C.tip(g,C.puzzle('2026-12-19'),dictionary,new Set()),null);
+});
+
 test('the last new letter pays for time exactly once, even on a cascade', () => {
   const seed = '2026-12-19', p = C.puzzle(seed), g = C.create(seed);
   const last = [...p.second].find(c => !p.first.includes(c));

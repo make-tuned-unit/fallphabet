@@ -117,6 +117,36 @@ test('rounds replay at the pace of their own date', () => {
   }
 });
 
+test('rounds played before slurs left the dictionary still verify, and new ones cannot clear them', async() => {
+  const removed = require('../netlify/removed-words.cjs'), original = new Set([...words,...removed]);
+  assert.deepEqual(removed.filter(w => words.has(w)),[]);
+  const day = '2026-12-26', puzzle = C.puzzle(day), now = Date.parse(day + 'T12:00Z');
+  const at = drops => { const g = C.create(day); g.elapsed = drops * puzzle.interval; C.rain(g,puzzle); return g; };
+  const entry = g => ({action:'post',player,name:'Robin',date:day,letters:g.collected.length,score:g.score,moves:g.moves});
+  // This swipe used to set off a cascade through a removed word.
+  const path = [3,7,6], before = at(17), after = at(17);
+  assert.ok(C.play(before,puzzle,path,original).slice(1).some(f => f.words.some(w => removed.includes(w))));
+  assert.ok(C.play(after,puzzle,path,words).every(f => f.words.every(w => words.has(w))));
+  assert.notEqual(before.score,after.score);
+  for (const g of [before,after]) {
+    const {position} = await board(memory(),entry(g),now);
+    assert.equal(position.posted,true);
+  }
+  await assert.rejects(board(memory(),{...entry(before),score:before.score + 1},now),{status:400,message:/puzzle replay/});
+  // Nor can a swipe spell one any more.
+  let swiped = 0;
+  for (let drops = 0; drops < 40 && !swiped; drops++)
+    for (let i=0;i<25;i++) for (let j=0;j<25;j++) for (let k=0;k<25;k++) {
+      const g = at(drops);
+      if (swiped || !E.adjacent(i,j) || !E.adjacent(j,k) || !removed.includes(C.spell(g.board,[i,j,k])) || i === k) continue;
+      swiped++;
+      assert.deepEqual(C.play(structuredClone(g),puzzle,[i,j,k],words),[]);
+      assert.ok(C.play(g,puzzle,[i,j,k],original).length);
+      assert.equal((await board(memory(),entry(g),now)).position.posted,true);
+    }
+  assert.equal(swiped,1);
+});
+
 test('invalid groups, past submissions, forged scores and unsafe names are rejected', async()=>{
   for(const change of [{room:'abc'},{room:null},{score:9999},{letters:26},{date:'2026-12-15'},{name:'<img>'},{name:' '},{moves:[]}])
     await assert.rejects(board(memory(),{...result(),...change},noon));

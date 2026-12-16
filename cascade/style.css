@@ -96,13 +96,17 @@ main{width:var(--side);margin:clamp(16px,3.7svh,40px) auto 0;user-select:none;-w
 #actions{display:flex;gap:9px}
 #actions button,.btn{height:clamp(46px,6.25svh,56px);border-radius:30px;border:1.5px solid var(--ink);font-size:clamp(14px,.041 * var(--side),17px)}
 #actions svg,.btn svg{width:19px;height:19px}
-#pause{width:clamp(46px,6.25svh,56px)}
+#pause,#hint{flex:none;width:clamp(46px,6.25svh,56px)}
+#hint{position:relative}
+#hints-left{position:absolute;top:-5px;right:-3px;min-width:19px;height:19px;border-radius:10px;display:grid;place-items:center;
+  font-size:11px;font-weight:760;line-height:1;background:var(--gold);color:var(--ink);border:1.5px solid var(--ink)}
+#hint:disabled #hints-left{background:#efeee8;color:inherit;border-color:inherit}
 #undo{flex:.78;min-width:78px;gap:4px}
 #play{flex:1.55}
 .primary{background:var(--ink);color:white}
 #play.valid{background:var(--mint);color:var(--ink)}
 #play:disabled{background:#efeee8}
-#actions.start #pause,#actions.start #undo{display:none}
+#actions.start #pause,#actions.start #hint,#actions.start #undo{display:none}
 .foot{color:#64645d;text-align:center;font-size:clamp(12px,.036 * var(--side),15px);margin:clamp(13px,2.4svh,25px) 0 12px}
 .foot strong{color:var(--ink);font-weight:680}
 dialog{margin:auto;width:min(92vw,416px);max-height:calc(var(--height) - 24px);overflow:auto;overscroll-behavior:contain;border:0;padding:34px 28px 27px;border-radius:20px;background:var(--paper);color:inherit;text-align:center;box-shadow:0 8px 40px #19191730}
@@ -232,7 +236,7 @@ body{height:100svh;container-type:size}
   main{--side:min(100cqw - 28px,max(232px,(100cqh - 158px) * .78));--ribbon-height:31px;margin-top:5px}
   .bar,#actions button{height:44px}
   #alphabet,#actions{margin-top:5px}
-  #pause{width:44px}
+  #pause,#hint{width:44px}
 }
 @media(orientation:landscape) and (max-height:540px){
   body{
@@ -256,7 +260,7 @@ body{height:100svh;container-type:size}
   #status{grid-area:status;font-size:14px}
   #actions{grid-area:actions}
   #actions button{height:44px;gap:4px;font-size:14px}
-  #pause{width:44px}
+  #pause,#hint{width:44px}
   .ready #actions{grid-row:4 / 6;align-self:center}
   #actions #key{height:clamp(48px,18cqh,80px)}
   #key .legend{gap:3px}
@@ -287,5 +291,9 @@ body{height:100svh;container-type:size}
   .result-count{margin-top:6px}
   .totals{margin-top:0}
   .links{gap:6px}
+}
+/* On the tightest layouts, Undo drops its label so Play keeps one line. */
+@container ((max-height:515px) and (orientation:portrait)) or ((max-width:600px) and (max-height:540px)){
+  #actions #undo{flex:none;width:44px;min-width:0;font-size:0;gap:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

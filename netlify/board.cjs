@@ -4,6 +4,7 @@ const C = require('../cascade/rules.js');
 const R = require('../cascade/records.js');
 const {liveDays} = require('../engine.js');
 const dictionary = new Set(require('../assets/words.js').split(/\s+/));
+const original = new Set([...dictionary,...require('./removed-words.cjs')]);
 const hash = s => createHash('sha256').update(s).digest('hex');
 const validToken = key => typeof key === 'string' && /^[a-f0-9]{32}$/.test(key);
 
@@ -14,7 +15,7 @@ function requireValid(condition, message, status = 400) {
 
 // Drops stop while a finger is down. A move therefore records both elapsed
 // time and how many scheduled drops actually arrived before the selection.
-function replay(date, moves) {
+function replay(date, moves, words = dictionary) {
   const error = 'This round could not be verified.';
   requireValid(Array.isArray(moves) && moves.length > 0 && moves.length <= 256, error);
   const game = C.create(date), puzzle = C.puzzle(date);
@@ -26,7 +27,7 @@ function replay(date, moves) {
     game.elapsed = drops * puzzle.interval;
     C.rain(game, puzzle);
     game.elapsed = ms;
-    requireValid(C.play(game, puzzle, path, dictionary).length > 0, error);
+    requireValid(C.play(game, puzzle, path, words).length > 0, error);
   }
   if (!game.done) {
     game.elapsed = C.LIMIT;
@@ -35,10 +36,25 @@ function replay(date, moves) {
   return {score:game.score,letters:game.collected.length};
 }
 
+// A round played before slurs left the dictionary may have cleared one, by a
+// swipe or a cascade. Those rounds only add up with the original words.
+function verified({date, moves, score, letters}) {
+  const matches = result => result.score === score && result.letters === letters;
+  let result, failure;
+  try { result = replay(date,moves); } catch (err) { failure = err; }
+  if (result && matches(result)) return result;
+  try {
+    const before = replay(date,moves,original);
+    if (matches(before)) return before;
+  } catch { /* Report the problem with today's words. */ }
+  if (failure) throw failure;
+  requireValid(false, 'This score doesn’t match the puzzle replay.');
+}
+
 // Each date stays open until its last local midnight, on one shared board.
 async function board(store, input, now) {
   requireValid(input && typeof input === 'object', 'Invalid request.');
-  const {action, date, player, room = '', moves} = input;
+  const {action, date, player, room = ''} = input;
   requireValid(liveDays(now).includes(date), 'A new Daily has started. Open today’s puzzle.', 409);
   requireValid(['read','compare','post','leave'].includes(action) && validToken(player) &&
     (room === '' || validToken(room)), 'Invalid board or player.');
@@ -46,9 +62,7 @@ async function board(store, input, now) {
   const id = hash(scope + '/' + player);
   const name = R.nickname(input.name);
   requireValid(action !== 'post' || name, 'Choose a nickname of up to 16 letters or numbers.');
-  const candidate = action === 'compare' || action === 'post' ? replay(date,moves) : null;
-  if (candidate) requireValid(candidate.score === input.score && candidate.letters === input.letters,
-    'This score doesn’t match the puzzle replay.');
+  const candidate = action === 'compare' || action === 'post' ? verified(input) : null;
   for (let attempt = 0; attempt < 6; attempt++) {
     const snapshot = await store.getWithMetadata(scope, {type:'json'});
     const entries = snapshot?.data || [];

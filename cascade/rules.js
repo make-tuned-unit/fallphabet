@@ -195,12 +195,24 @@ const Cascade = (() => {
     return frames;
   }
 
+  // Visit every swipe of three or four touching tiles.
+  function eachRoute(board, visit, path = []) {
+    if (path.length >= 3) visit(path);
+    if (path.length === 4) return;
+    for (let i = 0; i < board.length; i++) {
+      if (path.length && (path.includes(i) || !adjacent(i, path[path.length - 1]))) continue;
+      path.push(i);
+      eachRoute(board, visit, path);
+      path.pop();
+    }
+  }
+
   // Find the best-paying cascade a short swipe can set off right now. Every
   // letter must already be on the board, and every word cleared along the way
   // must be an approved one, so the player can see why it works.
   function hint(game, puzzle, dict, approved) {
     let best = null;
-    const consider = path => {
+    eachRoute(game.board, path => {
       const word = spell(game.board, path);
       if (!approved.has(word) || !dict.has(word)) return;
       const fall = refill(game.board, path, puzzle.seed, game.used.slice());
@@ -212,19 +224,26 @@ const Cascade = (() => {
       if (best && (total < best.total || total === best.total && path.length >= best.path.length)) return;
       best = { path:path.slice(), word, alone:frames[0].points, total, across:spell(fall.board, across),
         joins:across.map(i => fall.from[i]), sources:across.filter(i => fall.from[i] !== i).map(i => fall.from[i]) };
-    };
-    const extend = path => {
-      if (path.length >= 3) consider(path);
-      if (path.length === 4) return;
-      for (let i = 0; i < game.board.length; i++) {
-        if (path.length && (path.includes(i) || !adjacent(i, path[path.length - 1]))) continue;
-        path.push(i);
-        extend(path);
-        path.pop();
-      }
-    };
-    extend([]);
+    });
     return best;
+  }
+
+  // Answer a tap on the hint button: a cascade if there is one, otherwise the
+  // familiar word that catches the most new letters. With five or fewer left
+  // to catch, a word that gets one beats a cascade that doesn't.
+  function tip(game, puzzle, dict, approved) {
+    const fresh = word => [...new Set(word)].filter(c => !game.collected.includes(c)).length;
+    const cascade = hint(game, puzzle, dict, approved);
+    if (cascade && (game.collected.length < 21 || fresh(cascade.word + cascade.across))) return cascade;
+    let best = null;
+    eachRoute(game.board, path => {
+      const word = spell(game.board, path);
+      if (!approved.has(word) || !dict.has(word)) return;
+      const total = wordScore(word), gain = fresh(word);
+      if (best && (gain < best.fresh || gain === best.fresh && total <= best.total)) return;
+      best = { path:path.slice(), word, alone:total, total, fresh:gain, across:'', joins:[], sources:[] };
+    });
+    return best?.fresh || !cascade ? best : cascade;
   }
 
   function rain(game, puzzle) {
@@ -256,6 +275,6 @@ const Cascade = (() => {
       game.score + ' pts · ' + game.words + ' words · ' + game.chain + '× best chain', placement, url].filter(Boolean).join('\n');
   }
 
-  return {AZ,SIZE,LIMIT,tileValue,tileColor,cellAt,traceTiles,puzzle,create,legal,spell,collapse,matches,preview,hint,finish,play,rain,share};
+  return {AZ,SIZE,LIMIT,tileValue,tileColor,cellAt,traceTiles,puzzle,create,legal,spell,collapse,matches,preview,hint,tip,finish,play,rain,share};
 })();
 if (typeof module !== 'undefined') module.exports = Cascade;
